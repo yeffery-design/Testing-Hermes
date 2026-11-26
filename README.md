@@ -16,3 +16,14 @@ Single-file games that run in any browser. Open the HTML file directly; there's 
   three 6s in a row forfeits the turn, start squares and stars are safe, exact roll needed to finish
 - Tokens step square by square; stacked tokens fan out on shared squares
 - Keyboard: Space rolls, Tab cycles through playable tokens, Enter moves one
+
+## Absensi Lapangan (`absensi.html`)
+
+Check-in / check-out app for field marketing and admin staff (Indonesian UI).
+
+- Check-in per visit: client/location, purpose, note, selfie/proof photo (stamped with time and coordinates) and GPS position
+- Check-out with visit result; flags visits where check-out is more than 300 m from check-in
+- Optional WhatsApp report to the supervisor on every check-in/out, plus a period recap
+- History with period filter and client search; CSV export (semicolon-separated, opens directly in Excel)
+- JSON backup/restore; all data stays in the browser on the device
+- GPS and camera need HTTPS (e.g. GitHub Pages) or opening the file locally
