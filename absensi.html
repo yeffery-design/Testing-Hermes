@@ -116,6 +116,7 @@
   .rec .photos { grid-column: 1 / -1; display: flex; gap: 6px; }
   .rec .photos img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; cursor: zoom-in; }
   .badge { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); margin-left: 4px; vertical-align: 1px; }
+  .badge.sync { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
   .badge.live { background: var(--brand-soft); color: var(--brand); }
   .day-head { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 2px; }
   .day-head:first-child { margin-top: 0; }
@@ -138,6 +139,11 @@
   dialog::backdrop { background: rgba(0,0,0,.6); }
   dialog img { display: block; max-width: 100%; max-height: 80vh; }
 
+  .sync-line { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .sync-line.err { color: var(--out); }
+  .g-status { font-size: 13px; margin: 12px 0 0; }
+  .g-status.ok { color: var(--brand); }
+  .g-status.err { color: var(--out); }
   [hidden] { display: none !important; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   @media (max-width: 380px) { .tiles { grid-template-columns: 1fr 1fr; } .clock .time { font-size: 36px; } }
@@ -190,6 +196,7 @@
       <div class="time" id="clock">--:--:--</div>
       <div class="date" id="date"></div>
       <div class="status idle" id="status"><span class="dot"></span><span id="status-text"></span></div>
+      <div class="sync-line" id="sync-line" hidden></div>
     </div>
 
     <div class="card" id="form-card">
@@ -296,6 +303,20 @@
       <div class="btns" style="margin-top:14px">
         <button class="btn" id="btn-edit-profile">Ubah data</button>
       </div>
+    </div>
+    <div class="card">
+      <h2>Google Sheet</h2>
+      <p class="small muted" style="margin-top:0">Setiap check-in dan check-out dikirim ke Google Sheet kantor. Kalau sinyal hilang, data disimpan dulu dan dikirim otomatis saat online.</p>
+      <label for="g-url">URL Web App (Apps Script)</label>
+      <input type="text" id="g-url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec">
+      <label for="g-token">Kode akses</label>
+      <input type="text" id="g-token" autocomplete="off" placeholder="Dari admin / atasan">
+      <div class="btns" style="margin-top:14px">
+        <button class="btn" id="g-save">Simpan &amp; tes koneksi</button>
+        <button class="btn" id="g-sync">Kirim sekarang</button>
+        <button class="btn ghost" id="g-share">Salin link untuk petugas</button>
+      </div>
+      <p class="g-status" id="g-status"></p>
     </div>
     <div class="card">
       <h2>Data</h2>
@@ -472,6 +493,7 @@
     st.className = 'status ' + (a ? 'on' : 'idle');
     if (!a) $('status-text').textContent = 'Belum check-in di lokasi mana pun';
     $('form-title').textContent = a ? 'Check-out Kunjungan' : 'Check-in Kunjungan';
+    renderSync();
     $('in-fields').hidden = !!a; $('out-fields').hidden = !a;
     const btn = $('btn-submit');
     btn.textContent = a ? 'Check-out' : 'Check-in';
@@ -492,7 +514,7 @@
       const customer = $('f-cust').value.trim();
       if (!customer) { toast('Isi lokasi / nama klien dulu'); $('f-cust').focus(); return; }
       state.active = {
-        id: now.toString(36), customer, purpose: $('f-purpose').value,
+        id: now.toString(36) + '-' + Math.random().toString(36).slice(2, 6), customer, purpose: $('f-purpose').value,
         inTime: now, inGeo: geo, inPhoto: photo, inNote: note,
       };
       if (!save()) { state.active = null; return; }
@@ -508,7 +530,7 @@
         (geo ? `\n🗺 ${mapUrl(geo.lat, geo.lng)}` : '') + (note ? `\n📝 ${note}` : ''));
     }
     $('f-cust').value = ''; $('f-note').value = ''; photo = null; setThumb();
-    renderAbsen(); refreshGeo();
+    renderAbsen(); refreshGeo(); sync();
   });
 
   function maybeWa(text) {
@@ -529,7 +551,7 @@
     const notes = [r.inNote, r.outNote].filter(Boolean).map(esc).join(' / ');
     const photos = [r.inPhoto, r.outPhoto].filter(Boolean).map((p) => `<img src="${p}" alt="Foto bukti" data-zoom>`).join('');
     return `<div class="rec">
-      <div class="cust">${esc(r.customer)}${live ? '<span class="badge live">berlangsung</span>' : ''}${far}</div>
+      <div class="cust">${esc(r.customer)}${live ? '<span class="badge live">berlangsung</span>' : ''}${far}${syncBadge(r)}</div>
       <div class="dur">${fmtDur(end - r.inTime)}</div>
       <div class="meta">${withDate ? fmtDate(r.inTime, { day: 'numeric', month: 'short' }) + ' · ' : ''}${fmtTime(r.inTime)}–${live ? '…' : fmtTime(r.outTime)} · ${esc(r.purpose)}${r.result ? ' · <b>' + esc(r.result) + '</b>' : ''}</div>
       ${notes ? `<div class="meta">📝 ${notes}</div>` : ''}
@@ -633,6 +655,8 @@
     $('profile-info').innerHTML = `<b>${esc(p.name)}</b><br>${esc(p.role)}${p.id ? ' · ' + esc(p.id) : ''}${p.area ? '<br>Area: ' + esc(p.area) : ''}` +
       `<br>WA atasan: ${p.wa ? esc(p.wa) : '<span class="muted">belum diisi</span>'}`;
     let kb = 0; try { kb = Math.round((localStorage.getItem(KEY) || '').length / 1024); } catch (e) {}
+    $('g-url').value = state.sheet?.url || ''; $('g-token').value = state.sheet?.token || '';
+    renderSync();
     $('storage-info').textContent = `${state.records.length} kunjungan tersimpan (± ${kb} KB dari kira-kira 5.000 KB).`;
   }
   $('btn-edit-profile').addEventListener('click', openSetup);
@@ -656,11 +680,130 @@
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !$('view-absen').hidden) refreshGeo();
+    if (!document.hidden) sync();
   });
+
+  // ---------- Google Sheet ----------
+  // r.sync: 0 = belum terkirim, 1 = check-in terkirim, 2 = check-in + check-out terkirim
+  let syncing = false, syncErr = '';
+  const sheetOn = () => !!(state.sheet && state.sheet.url);
+  const needs = (r) => (r.sync || 0) < (r.outTime ? 2 : 1);
+  const pending = () => state.records.filter(needs).concat(state.active && needs(state.active) ? [state.active] : []);
+
+  function syncBadge(r) {
+    if (!sheetOn()) return '';
+    return needs(r) ? '<span class="badge" title="Belum terkirim ke Google Sheet">⏳ antre</span>'
+      : '<span class="badge sync" title="Sudah ada di Google Sheet">✓ terkirim</span>';
+  }
+
+  function payload(r) {
+    const p = state.profile, sentIn = (r.sync || 0) >= 1;
+    return {
+      id: r.id, name: p.name, empId: p.id, role: p.role, area: p.area,
+      customer: r.customer, purpose: r.purpose, result: r.result || '',
+      inTime: r.inTime, inLat: r.inGeo?.lat, inLng: r.inGeo?.lng, inAcc: r.inGeo?.acc, inNote: r.inNote || '',
+      inPhoto: sentIn ? null : r.inPhoto || null,
+      outTime: r.outTime || null, outLat: r.outGeo?.lat, outLng: r.outGeo?.lng, outAcc: r.outGeo?.acc, outNote: r.outNote || '',
+      outPhoto: r.outPhoto || null,
+      dist: r.inGeo && r.outGeo ? Math.round(distM(r.inGeo.lat, r.inGeo.lng, r.outGeo.lat, r.outGeo.lng)) : null,
+    };
+  }
+
+  async function callSheet(method, body) {
+    const cfg = state.sheet;
+    const url = method === 'GET' ? cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(cfg.token || '') : cfg.url;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+    try {
+      // text/plain agar tidak ada preflight CORS ke Apps Script
+      const res = await fetch(url, method === 'GET' ? { signal: ctl.signal } : {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ token: cfg.token || '' }, body)), signal: ctl.signal,
+      });
+      let j; try { j = await res.json(); } catch (e) { throw new Error('Balasan bukan dari Web App absensi. Cek URL & akses "Siapa saja".'); }
+      if (!j.ok) throw new Error(j.error || 'Ditolak server');
+      return j;
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('Waktu habis, sinyal lemah');
+      if (e instanceof TypeError) throw new Error(navigator.onLine ? 'Tidak bisa menghubungi Google Sheet' : 'Sedang offline');
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+
+  async function sync() {
+    if (!sheetOn() || syncing) return;
+    const items = pending();
+    if (!items.length) { syncErr = ''; renderSync(); return; }
+    syncing = true; syncErr = ''; renderSync();
+    for (const r of items) {
+      const target = r.outTime ? 2 : 1;
+      try { await callSheet('POST', { record: payload(r) }); }
+      catch (e) { syncErr = e.message; break; }
+      r.sync = target; save();
+    }
+    syncing = false; renderSync();
+    if (!$('view-absen').hidden) renderToday();
+    if (!$('view-riwayat').hidden) renderHistory();
+    if (!syncErr && pending().length) sync();
+  }
+
+  function renderSync() {
+    const el = $('sync-line');
+    el.hidden = !sheetOn();
+    const n = pending().length;
+    el.className = 'sync-line' + (syncErr ? ' err' : '');
+    el.textContent = syncing ? `☁ Mengirim ${n} data ke Google Sheet…`
+      : syncErr ? `⚠ ${n} data belum terkirim (${syncErr}). Dicoba lagi otomatis.`
+      : n ? `⏳ ${n} data menunggu dikirim` : '☁ Semua data sudah di Google Sheet';
+    const gs = $('g-status');
+    if (gs && !$('view-profil').hidden && gs.dataset.locked !== '1') {
+      gs.className = 'g-status' + (syncErr ? ' err' : '');
+      gs.textContent = sheetOn() ? (syncing ? 'Mengirim…' : syncErr ? `${n} belum terkirim: ${syncErr}` : n ? `${n} menunggu dikirim` : 'Tersambung. Semua data sudah terkirim.') : 'Belum tersambung.';
+    }
+  }
+
+  $('g-save').addEventListener('click', async () => {
+    const url = $('g-url').value.trim(), token = $('g-token').value.trim(), gs = $('g-status');
+    if (!url) { state.sheet = null; save(); renderSync(); toast('Sambungan Google Sheet diputus'); return; }
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { gs.className = 'g-status err'; gs.textContent = 'URL harus dari script.google.com dan berakhiran /exec'; return; }
+    const prev = state.sheet;
+    state.sheet = { url, token };
+    gs.dataset.locked = '1'; gs.className = 'g-status'; gs.textContent = 'Menguji koneksi…';
+    try {
+      const j = await callSheet('GET');
+      save();
+      gs.className = 'g-status ok'; gs.textContent = `Tersambung ke "${j.sheet}" (${j.rows} baris).`;
+      gs.dataset.locked = ''; sync();
+    } catch (e) {
+      state.sheet = prev; gs.dataset.locked = '';
+      gs.className = 'g-status err'; gs.textContent = 'Gagal: ' + e.message;
+    }
+  });
+  $('g-sync').addEventListener('click', () => {
+    if (!sheetOn()) { toast('Isi URL Web App dulu'); return; }
+    syncErr = ''; sync();
+  });
+  $('g-share').addEventListener('click', async () => {
+    if (!sheetOn()) { toast('Sambungkan Google Sheet dulu'); return; }
+    const link = location.href.split(/[?#]/)[0] + '?sheet=' + encodeURIComponent(state.sheet.url) + '&kode=' + encodeURIComponent(state.sheet.token || '');
+    try { await navigator.clipboard.writeText(link); toast('Link disalin. Kirim ke petugas lewat WhatsApp.'); }
+    catch (e) { prompt('Salin link ini:', link); }
+  });
+
+  // link dari admin: ?sheet=URL&kode=KODE langsung mengisi pengaturan
+  (() => {
+    const q = new URLSearchParams(location.search);
+    if (!q.get('sheet')) return;
+    state.sheet = { url: q.get('sheet'), token: q.get('kode') || '' }; save();
+    history.replaceState(null, '', location.pathname + location.hash);
+  })();
+
+  window.addEventListener('online', () => { syncErr = ''; sync(); });
+  setInterval(() => { if (pending().length) sync(); }, 60000);
 
   // ---------- start ----------
   renderHeader();
   if (state.profile) show('absen'); else openSetup();
+  renderSync(); sync();
 })();
 </script>
 </body>

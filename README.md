@@ -25,5 +25,8 @@ Check-in / check-out app for field marketing and admin staff (Indonesian UI).
 - Check-out with visit result; flags visits where check-out is more than 300 m from check-in
 - Optional WhatsApp report to the supervisor on every check-in/out, plus a period recap
 - History with period filter and client search; CSV export (semicolon-separated, opens directly in Excel)
-- JSON backup/restore; all data stays in the browser on the device
+- Optional Google Sheet sync through an Apps Script web app (`apps-script/`): one row per visit, photos saved to Drive,
+  offline queue with automatic retry, and a shareable link that pre-fills the settings for each staff member.
+  Setup guide (Indonesian): [`apps-script/README.md`](apps-script/README.md)
+- JSON backup/restore; data is kept in the browser on the device
 - GPS and camera need HTTPS (e.g. GitHub Pages) or opening the file locally
