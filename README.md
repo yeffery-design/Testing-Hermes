@@ -26,7 +26,8 @@ Check-in / check-out app for field marketing and admin staff (Indonesian UI).
 - Optional WhatsApp report to the supervisor on every check-in/out, plus a period recap
 - History with period filter and client search; CSV export (semicolon-separated, opens directly in Excel)
 - Optional Google Sheet sync through an Apps Script web app (`apps-script/`): one row per visit, photos saved to Drive,
-  offline queue with automatic retry, and a shareable link that pre-fills the settings for each staff member.
+  offline queue with automatic retry. The app can be served by the Apps Script web app itself
+  (add `absensi.html` as an HTML file named `index`), so staff only need the `/exec` link.
   Setup guide (Indonesian): [`apps-script/README.md`](apps-script/README.md)
 - JSON backup/restore; data is kept in the browser on the device
 - GPS and camera need HTTPS (e.g. GitHub Pages) or opening the file locally

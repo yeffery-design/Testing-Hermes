@@ -4,10 +4,15 @@
  * Cara pasang (sekali saja, oleh admin/atasan):
  *  1. Buat Google Sheet baru → menu Ekstensi → Apps Script.
  *  2. Hapus isi Code.gs, tempel seluruh file ini, lalu ganti KODE_AKSES di bawah.
- *  3. Pilih fungsi `setup` → Jalankan → izinkan akses (Sheets + Drive).
- *  4. Terapkan → Deployment baru → jenis "Aplikasi web":
+ *  3. Tambah file HTML (ikon + → HTML) bernama `index`, tempel seluruh isi absensi.html.
+ *  4. Pilih fungsi `setup` → Jalankan → izinkan akses (Sheets + Drive).
+ *  5. Terapkan → Deployment baru → jenis "Aplikasi web":
  *       Jalankan sebagai: Saya   ·   Yang memiliki akses: Siapa saja
- *  5. Salin URL Web App (berakhiran /exec) dan masukkan ke aplikasi di menu Profil.
+ *  6. Bagikan URL Web App (berakhiran /exec) ke petugas. Membuka URL itu langsung
+ *     menampilkan aplikasi absensi yang sudah tersambung ke Sheet ini.
+ *
+ * absensi.html yang di-host di tempat lain (mis. GitHub Pages) tetap bisa mengirim
+ * ke URL yang sama lewat POST dengan KODE_AKSES.
  *
  * Setiap kunjungan menjadi satu baris (dicari berdasarkan ID), jadi check-in langsung
  * muncul dengan status "Berlangsung" lalu diperbarui saat check-out.
@@ -31,6 +36,17 @@ function setup() {
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.token === undefined) {
+    // Tanpa token: tampilkan aplikasi absensi (file HTML `index`).
+    try {
+      return HtmlService.createHtmlOutputFromFile('index')
+        .setTitle('Absensi Lapangan')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+    } catch (err) {
+      return HtmlService.createHtmlOutput('<p style="font:16px sans-serif;padding:16px">Tambahkan file HTML bernama <b>index</b> ' +
+        'berisi absensi.html di proyek Apps Script ini, lalu terbitkan versi baru.</p>');
+    }
+  }
   if (p.token !== KODE_AKSES) return json_({ ok: false, error: 'Kode akses salah' });
   const sh = getSheet_();
   return json_({ ok: true, sheet: SpreadsheetApp.getActiveSpreadsheet().getName(), rows: Math.max(0, sh.getLastRow() - 1) });
@@ -40,16 +56,26 @@ function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Data tidak valid' }); }
   if (!body || body.token !== KODE_AKSES) return json_({ ok: false, error: 'Kode akses salah' });
-  const r = body.record;
-  if (!r || !r.id || !r.inTime) return json_({ ok: false, error: 'Data kunjungan tidak lengkap' });
+  return json_(save_(body.record));
+}
 
+// ---- Dipanggil aplikasi lewat google.script.run saat dibuka dari URL Web App ----
+function simpanKunjungan(record) { return save_(record); }
+function infoSheet() {
+  const sh = getSheet_();
+  return { ok: true, sheet: SpreadsheetApp.getActiveSpreadsheet().getName(), rows: Math.max(0, sh.getLastRow() - 1) };
+}
+function urlAplikasi() { return ScriptApp.getService().getUrl(); }
+
+function save_(r) {
+  if (!r || !r.id || !r.inTime) return { ok: false, error: 'Data kunjungan tidak lengkap' };
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(25000)) return json_({ ok: false, error: 'Server sibuk, coba lagi' });
+  if (!lock.tryLock(25000)) return { ok: false, error: 'Server sibuk, coba lagi' };
   try {
     upsert_(r);
-    return json_({ ok: true });
+    return { ok: true };
   } catch (err) {
-    return json_({ ok: false, error: String(err && err.message || err) });
+    return { ok: false, error: String(err && err.message || err) };
   } finally {
     lock.releaseLock();
   }

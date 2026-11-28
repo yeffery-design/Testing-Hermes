@@ -307,10 +307,12 @@
     <div class="card">
       <h2>Google Sheet</h2>
       <p class="small muted" style="margin-top:0">Setiap check-in dan check-out dikirim ke Google Sheet kantor. Kalau sinyal hilang, data disimpan dulu dan dikirim otomatis saat online.</p>
-      <label for="g-url">URL Web App (Apps Script)</label>
-      <input type="text" id="g-url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec">
-      <label for="g-token">Kode akses</label>
-      <input type="text" id="g-token" autocomplete="off" placeholder="Dari admin / atasan">
+      <div id="g-fields">
+        <label for="g-url">URL Web App (Apps Script)</label>
+        <input type="text" id="g-url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec">
+        <label for="g-token">Kode akses</label>
+        <input type="text" id="g-token" autocomplete="off" placeholder="Dari admin / atasan">
+      </div>
       <div class="btns" style="margin-top:14px">
         <button class="btn" id="g-save">Simpan &amp; tes koneksi</button>
         <button class="btn" id="g-sync">Kirim sekarang</button>
@@ -686,7 +688,22 @@
   // ---------- Google Sheet ----------
   // r.sync: 0 = belum terkirim, 1 = check-in terkirim, 2 = check-in + check-out terkirim
   let syncing = false, syncErr = '';
-  const sheetOn = () => !!(state.sheet && state.sheet.url);
+  // Dibuka dari URL Web App Apps Script: kirim langsung lewat google.script.run.
+  const GAS = !!(window.google && google.script && google.script.run);
+  const sheetOn = () => GAS || !!(state.sheet && state.sheet.url);
+  function gasCall(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(navigator.onLine ? 'Waktu habis, sinyal lemah' : 'Sedang offline')), 30000);
+      google.script.run
+        .withSuccessHandler((v) => { clearTimeout(timer); resolve(v); })
+        .withFailureHandler((e) => { clearTimeout(timer); reject(new Error(navigator.onLine ? (e && e.message) || 'Gagal menghubungi Google Sheet' : 'Sedang offline')); })[fn](...args);
+    });
+  }
+  if (GAS) {
+    $('g-fields').hidden = true; $('g-save').hidden = true;
+    $('g-share').textContent = 'Salin link aplikasi';
+    $('btn-csv').hidden = true; $('btn-backup').hidden = true;
+  }
   const needs = (r) => (r.sync || 0) < (r.outTime ? 2 : 1);
   const pending = () => state.records.filter(needs).concat(state.active && needs(state.active) ? [state.active] : []);
 
@@ -710,6 +727,11 @@
   }
 
   async function callSheet(method, body) {
+    if (GAS) {
+      const j = method === 'GET' ? await gasCall('infoSheet') : await gasCall('simpanKunjungan', body.record);
+      if (!j || !j.ok) throw new Error((j && j.error) || 'Ditolak server');
+      return j;
+    }
     const cfg = state.sheet;
     const url = method === 'GET' ? cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(cfg.token || '') : cfg.url;
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
@@ -757,7 +779,7 @@
     const gs = $('g-status');
     if (gs && !$('view-profil').hidden && gs.dataset.locked !== '1') {
       gs.className = 'g-status' + (syncErr ? ' err' : '');
-      gs.textContent = sheetOn() ? (syncing ? 'Mengirim…' : syncErr ? `${n} belum terkirim: ${syncErr}` : n ? `${n} menunggu dikirim` : 'Tersambung. Semua data sudah terkirim.') : 'Belum tersambung.';
+      gs.textContent = sheetOn() ? (GAS && !syncing && !syncErr && !n ? 'Tersambung langsung ke Google Sheet kantor. Semua data sudah terkirim.' : '') || (syncing ? 'Mengirim…' : syncErr ? `${n} belum terkirim: ${syncErr}` : n ? `${n} menunggu dikirim` : 'Tersambung. Semua data sudah terkirim.') : 'Belum tersambung.';
     }
   }
 
@@ -784,6 +806,13 @@
   });
   $('g-share').addEventListener('click', async () => {
     if (!sheetOn()) { toast('Sambungkan Google Sheet dulu'); return; }
+    if (GAS) {
+      let url = '';
+      try { url = await gasCall('urlAplikasi'); } catch (e) { toast('Gagal mengambil link: ' + e.message); return; }
+      try { await navigator.clipboard.writeText(url); toast('Link disalin. Kirim ke petugas lewat WhatsApp.'); }
+      catch (e) { prompt('Salin link ini:', url); }
+      return;
+    }
     const link = location.href.split(/[?#]/)[0] + '?sheet=' + encodeURIComponent(state.sheet.url) + '&kode=' + encodeURIComponent(state.sheet.token || '');
     try { await navigator.clipboard.writeText(link); toast('Link disalin. Kirim ke petugas lewat WhatsApp.'); }
     catch (e) { prompt('Salin link ini:', link); }

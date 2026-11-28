@@ -11,8 +11,10 @@ Dilakukan **sekali saja** oleh admin/atasan. Waktu: ± 5 menit.
    ```js
    const KODE_AKSES = 'ganti-dengan-kode-rahasia';
    ```
-5. Klik **Simpan** (ikon disket).
-6. Di menu pilihan fungsi, pilih **`setup`** → **Jalankan**. Google akan meminta izin:
+5. Klik ikon **+** di samping *File* → **HTML**, beri nama **`index`** (tanpa .html).
+   Hapus isinya, lalu tempel **seluruh isi `absensi.html`**.
+6. Klik **Simpan** (ikon disket).
+7. Kembali ke `Code.gs`. Di menu pilihan fungsi, pilih **`setup`** → **Jalankan**. Google akan meminta izin:
    *Tinjau izin → pilih akun → Lanjutan → Buka (tidak aman) → Izinkan.*
    Ini wajar untuk skrip buatan sendiri. Izin dipakai untuk menulis ke Sheet dan menyimpan foto ke Drive.
    Setelah itu muncul tab **Absensi** di Sheet dan folder **Foto Absensi Lapangan** di Drive.
@@ -27,12 +29,25 @@ Dilakukan **sekali saja** oleh admin/atasan. Waktu: ± 5 menit.
 > Kalau nanti skrip diubah, pakai **Terapkan → Kelola deployment → Edit → Versi baru**
 > supaya URL-nya tetap sama.
 
-## 3. Sambungkan aplikasi
+## 3. Bagikan ke petugas
 
-1. Buka `absensi.html`, masuk menu **Profil → Google Sheet**.
-2. Tempel URL Web App dan kode akses → **Simpan & tes koneksi**.
-3. Tekan **Salin link untuk petugas**, lalu kirim link itu ke semua petugas lewat WhatsApp.
-   Saat petugas membukanya, URL dan kode akses langsung terisi otomatis.
+Kirim **URL Web App** itu ke semua petugas lewat WhatsApp. Selesai.
+
+Membuka URL tersebut langsung menampilkan aplikasi absensi yang **sudah tersambung** ke Sheet ini,
+tanpa perlu mengisi URL atau kode akses. Sarankan petugas menambahkannya ke layar utama
+(Chrome: menu ⋮ → *Tambahkan ke layar utama*).
+
+Saat pertama kali check-in, browser akan meminta izin **lokasi**; petugas harus menekan **Izinkan**.
+
+> Setiap kali `index` atau `Code.gs` diubah, terbitkan ulang lewat
+> **Terapkan → Kelola deployment → Edit (ikon pensil) → Versi: Versi baru → Terapkan**.
+> Tanpa ini petugas tetap melihat versi lama.
+
+### Alternatif: aplikasi di-host di tempat lain
+
+`absensi.html` juga bisa di-host sendiri (mis. GitHub Pages). Di aplikasi, buka
+**Profil → Google Sheet**, tempel URL Web App dan kode akses → **Simpan & tes koneksi**, lalu
+**Salin link untuk petugas** (URL dan kode akses ikut di link itu).
 
 ## Isi Sheet
 
@@ -50,5 +65,9 @@ Tips untuk rekap: **Sisipkan → Tabel pivot**, dengan baris = Nama dan nilai = 
 - Jika sinyal hilang, data disimpan di HP dan dikirim otomatis saat online kembali
   (atau lewat tombol **Kirim sekarang**).
 - Foto hanya bisa dibuka oleh pemilik Sheet/Drive dan orang yang diberi akses ke folder foto.
-- Kode akses mencegah orang luar mengirim data palsu. Jika kode bocor, ganti `KODE_AKSES`,
+- Saat dibuka dari URL Web App, tombol ekspor CSV dan cadangan JSON disembunyikan karena
+  data sudah ada di Sheet (unduh dari Sheet: *File → Download*).
+- Riwayat di HP disimpan per perangkat/browser; data lengkap semua petugas ada di Sheet.
+- Siapa pun yang memegang URL Web App bisa mengisi absensi, jadi bagikan hanya ke petugas.
+- Kode akses (untuk mode alternatif) mencegah orang luar mengirim data palsu. Jika kode bocor, ganti `KODE_AKSES`,
   terbitkan versi baru, lalu bagikan ulang link ke petugas.
