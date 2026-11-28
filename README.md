@@ -16,3 +16,15 @@ Single-file games that run in any browser. Open the HTML file directly; there's 
   three 6s in a row forfeits the turn, start squares and stars are safe, exact roll needed to finish
 - Tokens step square by square; stacked tokens fan out on shared squares
 - Keyboard: Space rolls, Tab cycles through playable tokens, Enter moves one
+
+## Arsip Nota Kendaraan (`nota.html`)
+
+Aplikasi pencatatan dan arsip foto nota parkir & bensin. Semua data (termasuk foto) disimpan di perangkat lewat IndexedDB — tanpa server, tanpa akun.
+
+- Foto nota langsung dari kamera HP atau pilih dari galeri; foto otomatis dikompres agar hemat ruang tetapi tetap terbaca
+- Catat tanggal, jam, nominal, lokasi/SPBU, plat nomor, metode pembayaran, dan catatan
+- Khusus bensin: jenis BBM, liter (harga per liter dihitung otomatis), dan odometer
+- Ringkasan total per bulan, dipisah parkir vs bensin (plus total liter)
+- Filter per jenis, per bulan, dan pencarian teks; daftar dikelompokkan per hari
+- Lihat foto layar penuh, unduh foto, ubah, atau hapus nota
+- Ekspor CSV sesuai filter (untuk laporan/reimburse) serta cadangan & pemulihan lengkap (.json berisi foto)

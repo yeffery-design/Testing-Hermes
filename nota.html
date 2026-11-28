@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f1ea">
+<title>Arsip Nota Kendaraan</title>
+<style>
+  /* Layout: header with monthly summary, filter bar, list of notes grouped by day, a floating add button.
+     Forms and details open as bottom sheets (<dialog>). Everything is stored on the device in IndexedDB. */
+  :root {
+    --bg: #f4f1ea;
+    --surface: #fffdf8;
+    --surface-2: #ece7dc;
+    --ink: #22211f;
+    --muted: #6f6a60;
+    --line: #dcd5c6;
+    --accent: #1f6f5c;
+    --accent-ink: #ffffff;
+    --parkir: #2b5fa8;
+    --parkir-soft: #dfe8f6;
+    --bensin: #b5521b;
+    --bensin-soft: #f6e3d6;
+    --danger: #b3261e;
+    --shadow: 0 1px 2px rgba(40,30,10,.08), 0 6px 20px rgba(40,30,10,.08);
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161714; --surface: #20211d; --surface-2: #2a2b26; --ink: #ecebe6; --muted: #a29f95;
+      --line: #393a33; --accent: #4fb89c; --accent-ink: #0d1a16;
+      --parkir: #86afef; --parkir-soft: #22304a; --bensin: #f0a070; --bensin-soft: #43291b;
+      --danger: #f2a39c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161714; --surface: #20211d; --surface-2: #2a2b26; --ink: #ecebe6; --muted: #a29f95;
+    --line: #393a33; --accent: #4fb89c; --accent-ink: #0d1a16;
+    --parkir: #86afef; --parkir-soft: #22304a; --bensin: #f0a070; --bensin-soft: #43291b;
+    --danger: #f2a39c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); font-family: var(--sans);
+    font-size: 15px; line-height: 1.45; min-height: 100vh;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+
+  header { padding: 20px 0 8px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .icon-btn {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 10px;
+    width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn svg { width: 20px; height: 20px; }
+
+  .summary {
+    margin-top: 16px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 16px; padding: 16px; box-shadow: var(--shadow);
+  }
+  .summary .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .summary .total { font-family: var(--mono); font-size: 28px; font-weight: 600; margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .split > div { border-radius: 12px; padding: 10px 12px; }
+  .split .p { background: var(--parkir-soft); }
+  .split .b { background: var(--bensin-soft); }
+  .split .k { font-size: 12px; font-weight: 600; }
+  .split .p .k { color: var(--parkir); }
+  .split .b .k { color: var(--bensin); }
+  .split .v { font-family: var(--mono); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .split .s { font-size: 12px; color: var(--muted); }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; align-items: center; }
+  .chips { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+  .chip {
+    border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    font-size: 14px; color: var(--muted);
+  }
+  .chip[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .filters input, .filters select {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 7px 10px; min-width: 0;
+  }
+  .filters .search { flex: 1 1 180px; }
+
+  .day { margin: 18px 0 6px; font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
+  .day b { color: var(--ink); font-weight: 600; }
+  .list { display: grid; gap: 8px; }
+  .item {
+    display: grid; grid-template-columns: 56px 1fr auto; gap: 12px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px;
+    cursor: pointer; text-align: left; width: 100%;
+  }
+  .item:hover { border-color: var(--muted); }
+  .thumb {
+    width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--surface-2);
+    display: grid; place-items: center; color: var(--muted);
+  }
+  .thumb svg { width: 22px; height: 22px; }
+  .item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .amt { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
+  .tag.parkir { background: var(--parkir-soft); color: var(--parkir); }
+  .tag.bensin { background: var(--bensin-soft); color: var(--bensin); }
+  .min-w { min-width: 0; }
+
+  .empty { text-align: center; color: var(--muted); padding: 48px 16px; }
+  .empty svg { width: 48px; height: 48px; opacity: .5; }
+
+  .fab {
+    position: fixed; right: max(16px, calc(50% - 364px)); bottom: calc(20px + env(safe-area-inset-bottom));
+    background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px;
+    padding: 14px 20px; font-weight: 600; display: flex; align-items: center; gap: 8px;
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+  .fab svg { width: 20px; height: 20px; }
+
+  dialog {
+    border: 0; padding: 0; background: var(--surface); color: var(--ink);
+    width: min(560px, 100%); max-height: 92vh; border-radius: 18px 18px 0 0;
+    margin: auto auto 0; box-shadow: var(--shadow);
+  }
+  @media (min-width: 600px) { dialog { border-radius: 18px; margin: auto; } }
+  dialog::backdrop { background: rgba(10,10,8,.45); }
+  .sheet { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); overflow: auto; max-height: 92vh; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .sheet-head h2 { font-size: 18px; margin: 0; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .seg label {
+    border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; cursor: pointer; font-weight: 600;
+  }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .seg label:has(input[value="parkir"]:checked) { border-color: var(--parkir); background: var(--parkir-soft); color: var(--parkir); }
+  .seg label:has(input[value="bensin"]:checked) { border-color: var(--bensin); background: var(--bensin-soft); color: var(--bensin); }
+
+  .photo-box {
+    border: 1.5px dashed var(--line); border-radius: 14px; min-height: 140px; display: grid; place-items: center;
+    background: var(--surface-2); overflow: hidden; position: relative; margin-bottom: 14px;
+  }
+  .photo-box img { width: 100%; max-height: 300px; object-fit: contain; display: block; background: #000; }
+  .photo-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 16px; }
+  .photo-over { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .full { grid-column: 1 / -1; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select, .field textarea {
+    width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 9px 10px;
+  }
+  .field textarea { resize: vertical; min-height: 60px; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .only-bensin { display: contents; }
+  form[data-type="parkir"] .only-bensin { display: none; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 14px;
+    cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+  }
+  .btn svg { width: 18px; height: 18px; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.danger { color: var(--danger); }
+  .btn.small { padding: 6px 10px; font-size: 13px; background: rgba(255,255,255,.9); color: #222; border-color: transparent; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+  .actions .spacer { flex: 1; }
+
+  .detail-photo { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 12px; background: #000; display: block; cursor: zoom-in; }
+  .no-photo { padding: 32px; text-align: center; background: var(--surface-2); border-radius: 12px; color: var(--muted); }
+  dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 0; }
+  dl.kv dt { color: var(--muted); font-size: 13px; }
+  dl.kv dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+  dl.kv dd.big { font-family: var(--mono); font-size: 20px; font-weight: 600; }
+
+  .menu-list { display: grid; gap: 8px; }
+  .menu-list .btn { justify-content: flex-start; width: 100%; padding: 12px 14px; font-weight: 500; }
+  .menu-list .btn small { color: var(--muted); font-weight: 400; display: block; }
+  .storage { font-size: 13px; color: var(--muted); margin-top: 12px; }
+
+  #viewer { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; margin: 0; background: #000; }
+  #viewer img { width: 100%; height: 100%; object-fit: contain; }
+  #viewer .btn { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 32px);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  @media (max-width: 420px) {
+    .summary .total { font-size: 24px; }
+    .item { grid-template-columns: 48px 1fr auto; gap: 10px; }
+    .thumb { width: 48px; height: 48px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-p" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7h3a3 3 0 010 6h-3"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M3 21h12M7 8h4"/><path d="M14 10h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9l-3-3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+</svg>
+
+<header class="wrap">
+  <div class="top">
+    <h1>Arsip Nota Kendaraan<small>Parkir &amp; bensin, lengkap dengan foto nota</small></h1>
+    <button class="icon-btn" id="menuBtn" aria-label="Menu ekspor dan cadangan"><svg><use href="#i-menu"/></svg></button>
+  </div>
+
+  <section class="summary" aria-live="polite">
+    <div class="label" id="sumLabel">Total</div>
+    <div class="total" id="sumTotal">Rp0</div>
+    <div class="split">
+      <div class="p"><div class="k">Parkir</div><div class="v" id="sumP">Rp0</div><div class="s" id="sumPc">0 nota</div></div>
+      <div class="b"><div class="k">Bensin</div><div class="v" id="sumB">Rp0</div><div class="s" id="sumBc">0 nota</div></div>
+    </div>
+  </section>
+</header>
+
+<main class="wrap">
+  <div class="filters">
+    <div class="chips" role="group" aria-label="Jenis nota">
+      <button class="chip" data-type="all" aria-pressed="true">Semua</button>
+      <button class="chip" data-type="parkir" aria-pressed="false">Parkir</button>
+      <button class="chip" data-type="bensin" aria-pressed="false">Bensin</button>
+    </div>
+    <label class="sr" for="monthSel">Periode</label>
+    <select id="monthSel"></select>
+    <label class="sr" for="search">Cari</label>
+    <input id="search" class="search" type="search" placeholder="Cari lokasi, plat, catatan…">
+  </div>
+  <div id="list"></div>
+</main>
+
+<button class="fab" id="addBtn"><svg><use href="#i-plus"/></svg>Tambah nota</button>
+
+<!-- Add / edit form -->
+<dialog id="formDlg">
+  <form class="sheet" id="form" method="dialog" data-type="parkir" novalidate>
+    <div class="sheet-head">
+      <h2 id="formTitle">Nota baru</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg><use href="#i-close"/></svg></button>
+    </div>
+
+    <div class="seg" role="radiogroup" aria-label="Jenis nota">
+      <label><input type="radio" name="type" value="parkir" checked><span>🅿️ Parkir</span></label>
+      <label><input type="radio" name="type" value="bensin"><span>⛽ Bensin</span></label>
+    </div>
+
+    <div class="photo-box" id="photoBox"></div>
+    <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+
+    <div class="grid">
+      <div class="field"><label for="fDate">Tanggal</label><input id="fDate" name="date" type="date" required></div>
+      <div class="field"><label for="fTime">Jam</label><input id="fTime" name="time" type="time"></div>
+      <div class="field full">
+        <label for="fAmount">Nominal (Rp)</label>
+        <input id="fAmount" name="amount" inputmode="numeric" autocomplete="off" placeholder="0" required>
+      </div>
+      <div class="field full">
+        <label for="fPlace" id="placeLabel">Lokasi parkir</label>
+        <input id="fPlace" name="place" list="placeList" autocomplete="off" placeholder="mis. Mall Grand Indonesia">
+        <datalist id="placeList"></datalist>
+      </div>
+      <div class="only-bensin">
+        <div class="field">
+          <label for="fFuel">Jenis BBM</label>
+          <input id="fFuel" name="fuelType" list="fuelList" autocomplete="off" placeholder="Pertalite">
+          <datalist id="fuelList">
+            <option value="Pertalite"><option value="Pertamax"><option value="Pertamax Turbo"><option value="Pertamax Green">
+            <option value="Solar"><option value="Dexlite"><option value="Pertamina Dex"><option value="Shell Super">
+            <option value="Shell V-Power"><option value="BP 92"><option value="BP Ultimate"><option value="Vivo Revvo 92">
+          </datalist>
+        </div>
+        <div class="field">
+          <label for="fLiters">Liter</label>
+          <input id="fLiters" name="liters" inputmode="decimal" autocomplete="off" placeholder="0,00">
+          <div class="hint" id="pricePerL"></div>
+        </div>
+        <div class="field full">
+          <label for="fOdo">Odometer (km)</label>
+          <input id="fOdo" name="odometer" inputmode="numeric" autocomplete="off" placeholder="opsional">
+        </div>
+      </div>
+      <div class="field">
+        <label for="fPlate">Plat nomor</label>
+        <input id="fPlate" name="plate" list="plateList" autocomplete="off" placeholder="B 1234 XYZ" style="text-transform:uppercase">
+        <datalist id="plateList"></datalist>
+      </div>
+      <div class="field">
+        <label for="fPay">Pembayaran</label>
+        <select id="fPay" name="payment">
+          <option value="">—</option><option>Tunai</option><option>QRIS</option><option>E-money / Flazz</option>
+          <option>Debit</option><option>Kartu kredit</option><option>Lainnya</option>
+        </select>
+      </div>
+      <div class="field full"><label for="fNote">Catatan</label><textarea id="fNote" name="note" placeholder="mis. kunjungan klien, reimburse kantor"></textarea></div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn" data-close>Batal</button>
+      <button type="submit" class="btn primary" id="saveBtn">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Detail -->
+<dialog id="detailDlg"><div class="sheet" id="detail"></div></dialog>
+
+<!-- Menu -->
+<dialog id="menuDlg">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Ekspor &amp; cadangan</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="menu-list">
+      <button class="btn" id="csvBtn"><svg><use href="#i-table"/></svg><span>Ekspor CSV (sesuai filter)<small>Bisa dibuka di Excel / Google Sheets untuk laporan atau reimburse</small></span></button>
+      <button class="btn" id="backupBtn"><svg><use href="#i-download"/></svg><span>Unduh cadangan lengkap<small>File .json berisi semua nota beserta fotonya</small></span></button>
+      <button class="btn" id="restoreBtn"><svg><use href="#i-upload"/></svg><span>Pulihkan dari cadangan<small>Gabungkan nota dari file cadangan ke perangkat ini</small></span></button>
+      <input type="file" id="restoreInput" accept="application/json,.json" hidden>
+    </div>
+    <p class="storage" id="storageInfo"></p>
+  </div>
+</dialog>
+
+<dialog id="viewer"><img alt="Foto nota"><button class="btn small" data-close>Tutup</button></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Storage (IndexedDB) ----------
+  const DB_NAME = 'arsip-nota', STORE = 'notes';
+  let dbp = null;
+  function db() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return dbp;
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(STORE, mode);
+      const out = fn(t.objectStore(STORE));
+      t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  }
+  const getAll = () => tx('readonly', s => s.getAll());
+  const put = note => tx('readwrite', s => s.put(note));
+  const del = id => tx('readwrite', s => s.delete(id));
+
+  // ---------- Helpers ----------
+  const $ = s => document.querySelector(s);
+  const rp = n => 'Rp' + Math.round(n || 0).toLocaleString('id-ID');
+  const digits = s => String(s || '').replace(/\D/g, '');
+  const parseDec = s => { const v = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isFinite(v) ? v : null; };
+  const fmtDec = n => n == null ? '' : n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  const pad = n => String(n).padStart(2, '0');
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+  const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const monthName = ym => { const [y, m] = ym.split('-'); return `${MONTHS[+m-1]} ${y}`; };
+  const dayLabel = ds => new Date(ds + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const typeLabel = t => t === 'bensin' ? 'Bensin' : 'Parkir';
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  function download(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // Shrinks a camera photo to a readable-but-light JPEG (receipts stay legible at 1600px).
+  async function compress(file, max = 1600, q = 0.82) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', q));
+    } catch { return file; }
+    finally { URL.revokeObjectURL(url); }
+  }
+  const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+  const dataURLToBlob = async u => (await fetch(u)).blob();
+
+  // ---------- State ----------
+  let notes = [];
+  const filter = { type: 'all', month: todayStr().slice(0, 7), q: '' };
+  let thumbURLs = [];
+
+  async function load() {
+    notes = await getAll();
+    notes.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || b.createdAt - a.createdAt);
+    buildMonthOptions(); buildSuggestions(); render();
+  }
+
+  function buildMonthOptions() {
+    const sel = $('#monthSel');
+    const set = new Set(notes.map(n => n.date.slice(0, 7)));
+    set.add(todayStr().slice(0, 7));
+    if (filter.month !== 'all') set.add(filter.month);
+    const months = [...set].sort().reverse();
+    sel.innerHTML = months.map(m => `<option value="${m}">${monthName(m)}</option>`).join('') + '<option value="all">Semua waktu</option>';
+    sel.value = filter.month;
+  }
+  function buildSuggestions() {
+    const uniq = key => [...new Set(notes.map(n => n[key]).filter(Boolean))].slice(0, 30);
+    $('#placeList').innerHTML = uniq('place').map(v => `<option value="${esc(v)}">`).join('');
+    $('#plateList').innerHTML = uniq('plate').map(v => `<option value="${esc(v)}">`).join('');
+  }
+
+  const inMonth = n => filter.month === 'all' || n.date.startsWith(filter.month);
+  function filtered() {
+    return notes.filter(n => (filter.type === 'all' || n.type === filter.type) && inMonth(n) && matchQ(n));
+  }
+
+  function render() {
+    thumbURLs.forEach(URL.revokeObjectURL); thumbURLs = [];
+    const items = filtered();
+
+    // Summary reflects month + search, but always splits by type so both totals stay visible.
+    const base = notes.filter(n => inMonth(n) && matchQ(n));
+    const p = base.filter(n => n.type === 'parkir'), b = base.filter(n => n.type === 'bensin');
+    const sum = a => a.reduce((s, n) => s + (n.amount || 0), 0);
+    const liters = b.reduce((s, n) => s + (n.liters || 0), 0);
+    $('#sumLabel').textContent = 'Total ' + (filter.month === 'all' ? 'semua waktu' : monthName(filter.month));
+    $('#sumTotal').textContent = rp(filter.type === 'all' ? sum(p) + sum(b) : sum(filter.type === 'parkir' ? p : b));
+    $('#sumP').textContent = rp(sum(p)); $('#sumPc').textContent = `${p.length} nota`;
+    $('#sumB').textContent = rp(sum(b));
+    $('#sumBc').textContent = `${b.length} nota` + (liters ? ` · ${fmtDec(liters)} L` : '');
+
+    const list = $('#list');
+    if (!items.length) {
+      list.innerHTML = `<div class="empty"><svg><use href="#i-receipt"/></svg><p>${notes.length ? 'Tidak ada nota yang cocok dengan filter.' : 'Belum ada nota. Ketuk <b>Tambah nota</b> lalu foto struk parkir atau bensin Anda.'}</p></div>`;
+      return;
+    }
+    const groups = new Map();
+    items.forEach(n => { if (!groups.has(n.date)) groups.set(n.date, []); groups.get(n.date).push(n); });
+    const frag = document.createDocumentFragment();
+    groups.forEach((arr, date) => {
+      const h = document.createElement('div'); h.className = 'day';
+      h.innerHTML = `<b>${esc(dayLabel(date))}</b><span>${rp(sum(arr))}</span>`;
+      frag.appendChild(h);
+      const box = document.createElement('div'); box.className = 'list';
+      arr.forEach(n => box.appendChild(itemEl(n)));
+      frag.appendChild(box);
+    });
+    list.replaceChildren(frag);
+  }
+  function matchQ(n) {
+    const q = filter.q.trim().toLowerCase();
+    return !q || [n.place, n.plate, n.note, n.fuelType, n.payment].some(v => v && v.toLowerCase().includes(q));
+  }
+
+  function itemEl(n) {
+    const el = document.createElement('button'); el.className = 'item'; el.type = 'button';
+    let thumb;
+    if (n.photo) {
+      const u = URL.createObjectURL(n.photo); thumbURLs.push(u);
+      thumb = `<img class="thumb" src="${u}" alt="" loading="lazy">`;
+    } else thumb = `<div class="thumb"><svg><use href="#${n.type === 'bensin' ? 'i-fuel' : 'i-p'}"/></svg></div>`;
+    const title = n.place || (n.type === 'bensin' ? 'Isi bensin' : 'Parkir');
+    const meta = [n.time, n.type === 'bensin' && n.fuelType, n.type === 'bensin' && n.liters ? fmtDec(n.liters) + ' L' : '', n.plate, n.note].filter(Boolean).join(' · ');
+    el.innerHTML = `${thumb}<div class="min-w"><div class="title"><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(title)}</div><div class="meta">${esc(meta) || '&nbsp;'}</div></div><div class="amt">${rp(n.amount)}</div>`;
+    el.addEventListener('click', () => openDetail(n.id));
+    return el;
+  }
+
+  // ---------- Dialog plumbing ----------
+  document.querySelectorAll('dialog').forEach(d => {
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+  });
+
+  // ---------- Form ----------
+  const form = $('#form');
+  let editing = null;      // note being edited, or null for a new one
+  let draftPhoto = null;   // Blob | null
+  let draftURL = null;
+
+  function setType(t) {
+    form.dataset.type = t;
+    form.querySelector(`input[name="type"][value="${t}"]`).checked = true;
+    $('#placeLabel').textContent = t === 'bensin' ? 'SPBU / lokasi' : 'Lokasi parkir';
+    $('#fPlace').placeholder = t === 'bensin' ? 'mis. SPBU 31.123.45 Jl. Sudirman' : 'mis. Mall Grand Indonesia';
+    updatePPL();
+  }
+  form.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener('change', () => setType(r.value)));
+
+  function renderPhotoBox() {
+    const box = $('#photoBox');
+    if (draftURL) URL.revokeObjectURL(draftURL), draftURL = null;
+    if (draftPhoto) {
+      draftURL = URL.createObjectURL(draftPhoto);
+      box.innerHTML = `<img src="${draftURL}" alt="Pratinjau foto nota"><div class="photo-over">
+        <button type="button" class="btn small" data-act="cam">Ganti</button>
+        <button type="button" class="btn small" data-act="rm">Hapus</button></div>`;
+    } else {
+      box.innerHTML = `<div class="photo-actions">
+        <button type="button" class="btn primary" data-act="cam"><svg><use href="#i-camera"/></svg>Foto nota</button>
+        <button type="button" class="btn" data-act="file"><svg><use href="#i-image"/></svg>Pilih dari galeri</button></div>`;
+    }
+  }
+  $('#photoBox').addEventListener('click', e => {
+    const a = e.target.closest('[data-act]')?.dataset.act;
+    if (a === 'cam') $('#camInput').click();
+    else if (a === 'file') $('#fileInput').click();
+    else if (a === 'rm') { draftPhoto = null; renderPhotoBox(); }
+  });
+  async function onPick(e) {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    $('#photoBox').innerHTML = '<div class="photo-actions">Memproses foto…</div>';
+    draftPhoto = await compress(f);
+    renderPhotoBox();
+  }
+  $('#camInput').addEventListener('change', onPick);
+  $('#fileInput').addEventListener('change', onPick);
+
+  const amountIn = $('#fAmount');
+  amountIn.addEventListener('input', () => {
+    const d = digits(amountIn.value);
+    amountIn.value = d ? (+d).toLocaleString('id-ID') : '';
+    updatePPL();
+  });
+  $('#fOdo').addEventListener('input', e => { const d = digits(e.target.value); e.target.value = d ? (+d).toLocaleString('id-ID') : ''; });
+  $('#fLiters').addEventListener('input', updatePPL);
+  function updatePPL() {
+    const a = +digits(amountIn.value), l = parseDec($('#fLiters').value);
+    $('#pricePerL').textContent = a && l ? `≈ ${rp(a / l)} / liter` : '';
+  }
+
+  function openForm(note = null) {
+    editing = note;
+    form.reset();
+    $('#formTitle').textContent = note ? 'Ubah nota' : 'Nota baru';
+    const last = notes[0];
+    setType(note?.type || last?.type || 'parkir');
+    $('#fDate').value = note?.date || todayStr();
+    $('#fTime').value = note ? (note.time || '') : nowTime();
+    amountIn.value = note?.amount ? note.amount.toLocaleString('id-ID') : '';
+    $('#fPlace').value = note?.place || '';
+    $('#fFuel').value = note?.fuelType || '';
+    $('#fLiters').value = note?.liters != null ? fmtDec(note.liters) : '';
+    $('#fOdo').value = note?.odometer ? note.odometer.toLocaleString('id-ID') : '';
+    $('#fPlate').value = note ? (note.plate || '') : (last?.plate || '');
+    $('#fPay').value = note?.payment || '';
+    $('#fNote').value = note?.note || '';
+    draftPhoto = note?.photo || null;
+    renderPhotoBox(); updatePPL();
+    $('#formDlg').showModal();
+  }
+  $('#formDlg').addEventListener('close', () => { if (draftURL) URL.revokeObjectURL(draftURL), draftURL = null; });
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const amount = +digits(amountIn.value);
+    if (!$('#fDate').value) { $('#fDate').focus(); return toast('Tanggal wajib diisi'); }
+    if (!amount) { amountIn.focus(); return toast('Nominal wajib diisi'); }
+    const type = form.dataset.type;
+    const note = {
+      id: editing?.id || uid(),
+      type,
+      date: $('#fDate').value,
+      time: $('#fTime').value,
+      amount,
+      place: $('#fPlace').value.trim(),
+      plate: $('#fPlate').value.trim().toUpperCase(),
+      payment: $('#fPay').value,
+      note: $('#fNote').value.trim(),
+      fuelType: type === 'bensin' ? $('#fFuel').value.trim() : '',
+      liters: type === 'bensin' ? parseDec($('#fLiters').value) : null,
+      odometer: type === 'bensin' ? (+digits($('#fOdo').value) || null) : null,
+      photo: draftPhoto,
+      createdAt: editing?.createdAt || Date.now(),
+      updatedAt: Date.now(),
+    };
+    try {
+      await put(note);
+    } catch (err) {
+      return toast('Gagal menyimpan: ' + (err?.message || err));
+    }
+    $('#formDlg').close();
+    if (filter.month !== 'all' && !note.date.startsWith(filter.month)) filter.month = note.date.slice(0, 7);
+    await load();
+    toast(editing ? 'Nota diperbarui' : 'Nota disimpan');
+  });
+
+  // ---------- Detail ----------
+  let detailURL = null;
+  function openDetail(id) {
+    const n = notes.find(x => x.id === id); if (!n) return;
+    if (detailURL) URL.revokeObjectURL(detailURL), detailURL = null;
+    if (n.photo) detailURL = URL.createObjectURL(n.photo);
+    const rows = [
+      ['Tanggal', dayLabel(n.date) + (n.time ? `, ${n.time}` : '')],
+      [n.type === 'bensin' ? 'SPBU / lokasi' : 'Lokasi', n.place],
+      n.type === 'bensin' && ['Jenis BBM', n.fuelType],
+      n.type === 'bensin' && n.liters && ['Volume', `${fmtDec(n.liters)} L (≈ ${rp(n.amount / n.liters)}/L)`],
+      n.type === 'bensin' && n.odometer && ['Odometer', n.odometer.toLocaleString('id-ID') + ' km'],
+      ['Plat nomor', n.plate],
+      ['Pembayaran', n.payment],
+      ['Catatan', n.note],
+    ].filter(r => r && r[1]);
+    $('#detail').innerHTML = `
+      <div class="sheet-head"><h2><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(n.place || (n.type === 'bensin' ? 'Isi bensin' : 'Parkir'))}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg><use href="#i-close"/></svg></button></div>
+      ${detailURL ? `<img class="detail-photo" src="${detailURL}" alt="Foto nota" data-zoom>` : '<div class="no-photo">Tidak ada foto nota</div>'}
+      <dl class="kv"><dt>Nominal</dt><dd class="big">${rp(n.amount)}</dd>
+        ${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="actions">
+        <button class="btn danger" data-act="del"><svg><use href="#i-trash"/></svg>Hapus</button>
+        <span class="spacer"></span>
+        ${detailURL ? '<button class="btn" data-act="dl"><svg><use href="#i-download"/></svg>Foto</button>' : ''}
+        <button class="btn primary" data-act="edit"><svg><use href="#i-edit"/></svg>Ubah</button>
+      </div>`;
+    $('#detail').onclick = async e => {
+      if (e.target.closest('[data-zoom]')) { $('#viewer img').src = detailURL; return $('#viewer').showModal(); }
+      const a = e.target.closest('[data-act]')?.dataset.act;
+      if (a === 'edit') { $('#detailDlg').close(); openForm(n); }
+      else if (a === 'dl') download(n.photo, `nota-${n.type}-${n.date}-${n.id.slice(0, 6)}.jpg`);
+      else if (a === 'del' && confirm('Hapus nota ini beserta fotonya? Tindakan ini tidak bisa dibatalkan.')) {
+        await del(n.id); $('#detailDlg').close(); await load(); toast('Nota dihapus');
+      }
+    };
+    $('#detailDlg').showModal();
+  }
+
+  // ---------- Filters ----------
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    filter.type = c.dataset.type;
+    document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c));
+    render();
+  }));
+  $('#monthSel').addEventListener('change', e => { filter.month = e.target.value; render(); });
+  $('#search').addEventListener('input', e => { filter.q = e.target.value; render(); });
+  $('#addBtn').addEventListener('click', () => openForm());
+
+  // ---------- Export / backup ----------
+  $('#menuBtn').addEventListener('click', async () => {
+    let info = `${notes.length} nota tersimpan di perangkat ini (${notes.filter(n => n.photo).length} dengan foto).`;
+    try {
+      const est = await navigator.storage?.estimate?.();
+      if (est?.usage != null) info += ` Ruang terpakai ±${(est.usage / 1048576).toFixed(1)} MB.`;
+    } catch {}
+    info += ' Data hanya ada di browser ini — unduh cadangan secara berkala.';
+    $('#storageInfo').textContent = info;
+    $('#menuDlg').showModal();
+  });
+
+  $('#csvBtn').addEventListener('click', () => {
+    const items = filtered().slice().reverse();
+    if (!items.length) return toast('Tidak ada nota untuk diekspor');
+    const cols = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Lokasi/SPBU', 'Jenis BBM', 'Liter', 'Harga/Liter', 'Odometer', 'Plat', 'Pembayaran', 'Catatan', 'Ada foto'];
+    const cell = v => { const s = String(v ?? ''); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const rows = items.map(n => [n.date, n.time, typeLabel(n.type), n.amount, n.place, n.fuelType, n.liters ?? '',
+      n.liters ? Math.round(n.amount / n.liters) : '', n.odometer ?? '', n.plate, n.payment, n.note, n.photo ? 'Ya' : 'Tidak']);
+    const total = items.reduce((s, n) => s + n.amount, 0);
+    rows.push([], ['', '', 'TOTAL', total]);
+    const csv = '﻿' + [cols, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+    const tag = filter.month === 'all' ? 'semua' : filter.month;
+    download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `nota-${filter.type === 'all' ? 'parkir-bensin' : filter.type}-${tag}.csv`);
+  });
+
+  $('#backupBtn').addEventListener('click', async () => {
+    if (!notes.length) return toast('Belum ada nota');
+    toast('Menyiapkan cadangan…');
+    const out = [];
+    for (const n of notes) out.push({ ...n, photo: n.photo ? await blobToDataURL(n.photo) : null });
+    const json = JSON.stringify({ app: 'arsip-nota', version: 1, exportedAt: new Date().toISOString(), notes: out });
+    download(new Blob([json], { type: 'application/json' }), `cadangan-nota-${todayStr()}.json`);
+  });
+
+  $('#restoreBtn').addEventListener('click', () => $('#restoreInput').click());
+  $('#restoreInput').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (data.app !== 'arsip-nota' || !Array.isArray(data.notes)) throw new Error('Bukan file cadangan Arsip Nota');
+      let added = 0, updated = 0;
+      for (const raw of data.notes) {
+        if (!raw || !raw.id || !raw.date || !['parkir', 'bensin'].includes(raw.type)) continue;
+        const existing = notes.find(n => n.id === raw.id);
+        if (existing && (existing.updatedAt || 0) >= (raw.updatedAt || 0)) continue;
+        await put({ ...raw, amount: +raw.amount || 0, photo: raw.photo ? await dataURLToBlob(raw.photo) : null });
+        existing ? updated++ : added++;
+      }
+      $('#menuDlg').close();
+      await load();
+      toast(`Dipulihkan: ${added} nota baru, ${updated} diperbarui`);
+    } catch (err) {
+      toast('Gagal memulihkan: ' + (err?.message || err));
+    }
+  });
+
+  // Ask the browser to keep this data even under storage pressure.
+  navigator.storage?.persist?.().catch(() => {});
+  load().catch(err => { $('#list').innerHTML = `<div class="empty">Penyimpanan tidak tersedia: ${esc(err?.message || err)}</div>`; });
+})();
+</script>
+</body>
+</html>
