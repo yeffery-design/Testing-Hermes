@@ -198,6 +198,10 @@
     opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 32px);
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  [hidden] { display: none !important; }
+  .detail-wrap { position: relative; }
+  .detail-wrap .hint { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff; padding: 3px 8px; border-radius: 6px; margin: 0; }
+  .retry { margin-top: 12px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
   @media (max-width: 420px) {
@@ -221,12 +225,14 @@
   <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></symbol>
   <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
 </svg>
 
 <header class="wrap">
   <div class="top">
-    <h1>Arsip Nota Kendaraan<small>Parkir &amp; bensin, lengkap dengan foto nota</small></h1>
+    <h1>Arsip Nota Kendaraan<small id="modeLabel">Parkir &amp; bensin, lengkap dengan foto nota</small></h1>
     <button class="icon-btn" id="menuBtn" aria-label="Menu ekspor dan cadangan"><svg><use href="#i-menu"/></svg></button>
   </div>
 
@@ -339,6 +345,9 @@
       <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg><use href="#i-close"/></svg></button>
     </div>
     <div class="menu-list">
+      <a class="btn" id="openSheet" target="_blank" rel="noopener" hidden><svg><use href="#i-table"/></svg><span>Buka Google Sheet<small>Lihat, saring, dan olah semua nota di spreadsheet</small></span></a>
+      <a class="btn" id="openFolder" target="_blank" rel="noopener" hidden><svg><use href="#i-folder"/></svg><span>Buka folder foto di Drive<small>Foto nota tersusun per bulan</small></span></a>
+      <button class="btn" id="reloadBtn" hidden><svg><use href="#i-refresh"/></svg><span>Muat ulang dari Google Sheet<small>Ambil perubahan dari perangkat lain atau dari sheet</small></span></button>
       <button class="btn" id="csvBtn"><svg><use href="#i-table"/></svg><span>Ekspor CSV (sesuai filter)<small>Bisa dibuka di Excel / Google Sheets untuk laporan atau reimburse</small></span></button>
       <button class="btn" id="backupBtn"><svg><use href="#i-download"/></svg><span>Unduh cadangan lengkap<small>File .json berisi semua nota beserta fotonya</small></span></button>
       <button class="btn" id="restoreBtn"><svg><use href="#i-upload"/></svg><span>Pulihkan dari cadangan<small>Gabungkan nota dari file cadangan ke perangkat ini</small></span></button>
@@ -356,7 +365,63 @@
 (() => {
   'use strict';
 
-  // ---------- Storage (IndexedDB) ----------
+  // ---------- Helpers ----------
+  const $ = s => document.querySelector(s);
+  const rp = n => 'Rp' + Math.round(n || 0).toLocaleString('id-ID');
+  const digits = s => String(s || '').replace(/\D/g, '');
+  const parseDec = s => { const v = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isFinite(v) ? v : null; };
+  const fmtDec = n => n == null ? '' : n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  const pad = n => String(n).padStart(2, '0');
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+  const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const monthName = ym => { const [y, m] = ym.split('-'); return `${MONTHS[+m-1]} ${y}`; };
+  const dayLabel = ds => new Date(ds + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const typeLabel = t => t === 'bensin' ? 'Bensin' : 'Parkir';
+  const errMsg = e => (e && e.message) || String(e);
+
+  function toast(msg, ms = 2600) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function download(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+  function b64ToBlob(b64, mime) {
+    const bin = atob(b64), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: mime || 'image/jpeg' });
+  }
+  const dataURLToBlob = u => { const [h, d] = u.split(','); return b64ToBlob(d, (h.match(/data:([^;]+)/) || [])[1]); };
+
+  async function scaled(blob, max) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  // Shrinks a camera photo to a readable-but-light JPEG (receipts stay legible at 1600px).
+  async function compress(file) {
+    try { const c = await scaled(file, 1600); return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.82)); }
+    catch { return file; }
+  }
+  // Tiny preview kept in the sheet so the list shows thumbnails without fetching each photo.
+  async function makeThumb(blob) {
+    try { return (await scaled(blob, 120)).toDataURL('image/jpeg', 0.6); } catch { return ''; }
+  }
+
+  // ---------- Backend 1: this device (IndexedDB) ----------
   const DB_NAME = 'arsip-nota', STORE = 'notes';
   let dbp = null;
   function db() {
@@ -378,61 +443,78 @@
       t.onabort = () => rej(t.error);
     });
   }
-  const getAll = () => tx('readonly', s => s.getAll());
-  const put = note => tx('readwrite', s => s.put(note));
-  const del = id => tx('readwrite', s => s.delete(id));
+  const localStore = {
+    mode: 'local',
+    list: () => tx('readonly', s => s.getAll()),
+    async save(note, draft) {
+      const rec = { ...note, photo: draft.kind === 'none' ? null : draft.blob };
+      await tx('readwrite', s => s.put(rec));
+      return rec;
+    },
+    remove: n => tx('readwrite', s => s.delete(n.id)),
+    hasPhoto: n => !!n.photo,
+    photo: async n => n.photo || null,
+  };
 
-  // ---------- Helpers ----------
-  const $ = s => document.querySelector(s);
-  const rp = n => 'Rp' + Math.round(n || 0).toLocaleString('id-ID');
-  const digits = s => String(s || '').replace(/\D/g, '');
-  const parseDec = s => { const v = parseFloat(String(s || '').replace(/\./g, '').replace(',', '.')); return isFinite(v) ? v : null; };
-  const fmtDec = n => n == null ? '' : n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
-  const pad = n => String(n).padStart(2, '0');
-  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
-  const nowTime = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-  const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-  const monthName = ym => { const [y, m] = ym.split('-'); return `${MONTHS[+m-1]} ${y}`; };
-  const dayLabel = ds => new Date(ds + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const typeLabel = t => t === 'bensin' ? 'Bensin' : 'Parkir';
-
-  function toast(msg) {
-    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
-  }
-  function download(blob, name) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  }
-
-  // Shrinks a camera photo to a readable-but-light JPEG (receipts stay legible at 1600px).
-  async function compress(file, max = 1600, q = 0.82) {
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      c.getContext('2d').drawImage(img, 0, 0, w, h);
-      return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', q));
-    } catch { return file; }
-    finally { URL.revokeObjectURL(url); }
-  }
-  const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
-  const dataURLToBlob = async u => (await fetch(u)).blob();
+  // ---------- Backend 2: Google Sheet + Drive (when served by Apps Script) ----------
+  const IS_GAS = typeof google === 'object' && !!(google && google.script && google.script.run);
+  const gs = (fn, ...args) => new Promise((res, rej) =>
+    google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(e instanceof Error ? e : new Error(String(e))))[fn](...args));
+  const photoCache = new Map();   // photoId -> Blob
+  const sheetInfo = { url: '', folderUrl: '' };
+  const sheetStore = {
+    mode: 'sheet',
+    async list() {
+      const r = await gs('api_list');
+      sheetInfo.url = r.url; sheetInfo.folderUrl = r.folderUrl;
+      return r.notes;
+    },
+    async save(note, draft) {
+      let photo = null;                                   // null = unchanged
+      if (draft.kind === 'none') photo = { remove: true };
+      else if (draft.kind === 'new') photo = {
+        data: (await blobToDataURL(draft.blob)).split(',')[1],
+        mime: draft.blob.type || 'image/jpeg',
+        thumb: await makeThumb(draft.blob),
+      };
+      const saved = await gs('api_save', note, photo);
+      if (draft.kind === 'new' && saved.photoId) photoCache.set(saved.photoId, draft.blob);
+      return saved;
+    },
+    remove: n => gs('api_delete', n.id),
+    hasPhoto: n => !!n.photoId,
+    async photo(n) {
+      if (!n.photoId) return null;
+      if (!photoCache.has(n.photoId)) {
+        const r = await gs('api_photo', n.photoId);
+        photoCache.set(n.photoId, b64ToBlob(r.data, r.mime));
+      }
+      return photoCache.get(n.photoId);
+    },
+  };
+  const store = IS_GAS ? sheetStore : localStore;
 
   // ---------- State ----------
   let notes = [];
   const filter = { type: 'all', month: todayStr().slice(0, 7), q: '' };
   let thumbURLs = [];
 
-  async function load() {
-    notes = await getAll();
-    notes.sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || b.createdAt - a.createdAt);
+  function setNotes(list) {
+    notes = list.slice().sort((a, b) =>
+      (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || (b.createdAt || 0) - (a.createdAt || 0));
     buildMonthOptions(); buildSuggestions(); render();
+  }
+  const upsert = n => setNotes([n, ...notes.filter(x => x.id !== n.id)]);
+
+  async function load() {
+    if (IS_GAS) $('#list').innerHTML = '<div class="empty"><p>Memuat nota dari Google Sheet…</p></div>';
+    try {
+      setNotes(await store.list());
+    } catch (err) {
+      $('#list').innerHTML = `<div class="empty"><p>Gagal memuat data: ${esc(errMsg(err))}</p>
+        <button class="btn retry" type="button" id="retryBtn">Coba lagi</button></div>`;
+      $('#retryBtn').onclick = load;
+    }
   }
 
   function buildMonthOptions() {
@@ -451,18 +533,20 @@
   }
 
   const inMonth = n => filter.month === 'all' || n.date.startsWith(filter.month);
-  function filtered() {
-    return notes.filter(n => (filter.type === 'all' || n.type === filter.type) && inMonth(n) && matchQ(n));
+  function matchQ(n) {
+    const q = filter.q.trim().toLowerCase();
+    return !q || [n.place, n.plate, n.note, n.fuelType, n.payment].some(v => v && String(v).toLowerCase().includes(q));
   }
+  const filtered = () => notes.filter(n => (filter.type === 'all' || n.type === filter.type) && inMonth(n) && matchQ(n));
+  const sum = a => a.reduce((s, n) => s + (n.amount || 0), 0);
 
   function render() {
     thumbURLs.forEach(URL.revokeObjectURL); thumbURLs = [];
     const items = filtered();
 
-    // Summary reflects month + search, but always splits by type so both totals stay visible.
+    // Summary follows month + search, and always shows both types side by side.
     const base = notes.filter(n => inMonth(n) && matchQ(n));
     const p = base.filter(n => n.type === 'parkir'), b = base.filter(n => n.type === 'bensin');
-    const sum = a => a.reduce((s, n) => s + (n.amount || 0), 0);
     const liters = b.reduce((s, n) => s + (n.liters || 0), 0);
     $('#sumLabel').textContent = 'Total ' + (filter.month === 'all' ? 'semua waktu' : monthName(filter.month));
     $('#sumTotal').textContent = rp(filter.type === 'all' ? sum(p) + sum(b) : sum(filter.type === 'parkir' ? p : b));
@@ -488,18 +572,14 @@
     });
     list.replaceChildren(frag);
   }
-  function matchQ(n) {
-    const q = filter.q.trim().toLowerCase();
-    return !q || [n.place, n.plate, n.note, n.fuelType, n.payment].some(v => v && v.toLowerCase().includes(q));
-  }
 
   function itemEl(n) {
     const el = document.createElement('button'); el.className = 'item'; el.type = 'button';
-    let thumb;
-    if (n.photo) {
-      const u = URL.createObjectURL(n.photo); thumbURLs.push(u);
-      thumb = `<img class="thumb" src="${u}" alt="" loading="lazy">`;
-    } else thumb = `<div class="thumb"><svg><use href="#${n.type === 'bensin' ? 'i-fuel' : 'i-p'}"/></svg></div>`;
+    let src = '';
+    if (n.photo instanceof Blob) { src = URL.createObjectURL(n.photo); thumbURLs.push(src); }
+    else if (n.thumb) src = n.thumb;
+    const icon = store.hasPhoto(n) ? 'i-image' : n.type === 'bensin' ? 'i-fuel' : 'i-p';
+    const thumb = src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy">` : `<div class="thumb"><svg><use href="#${icon}"/></svg></div>`;
     const title = n.place || (n.type === 'bensin' ? 'Isi bensin' : 'Parkir');
     const meta = [n.time, n.type === 'bensin' && n.fuelType, n.type === 'bensin' && n.liters ? fmtDec(n.liters) + ' L' : '', n.plate, n.note].filter(Boolean).join(' · ');
     el.innerHTML = `${thumb}<div class="min-w"><div class="title"><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(title)}</div><div class="meta">${esc(meta) || '&nbsp;'}</div></div><div class="amt">${rp(n.amount)}</div>`;
@@ -514,9 +594,10 @@
 
   // ---------- Form ----------
   const form = $('#form');
-  let editing = null;      // note being edited, or null for a new one
-  let draftPhoto = null;   // Blob | null
+  let editing = null;                       // note being edited, or null for a new one
+  let draft = { kind: 'none', blob: null }; // kind: none | existing | new
   let draftURL = null;
+  let saving = false;
 
   function setType(t) {
     form.dataset.type = t;
@@ -529,29 +610,36 @@
 
   function renderPhotoBox() {
     const box = $('#photoBox');
-    if (draftURL) URL.revokeObjectURL(draftURL), draftURL = null;
-    if (draftPhoto) {
-      draftURL = URL.createObjectURL(draftPhoto);
-      box.innerHTML = `<img src="${draftURL}" alt="Pratinjau foto nota"><div class="photo-over">
-        <button type="button" class="btn small" data-act="cam">Ganti</button>
-        <button type="button" class="btn small" data-act="rm">Hapus</button></div>`;
-    } else {
+    if (draftURL) { URL.revokeObjectURL(draftURL); draftURL = null; }
+    if (draft.kind === 'none') {
       box.innerHTML = `<div class="photo-actions">
         <button type="button" class="btn primary" data-act="cam"><svg><use href="#i-camera"/></svg>Foto nota</button>
         <button type="button" class="btn" data-act="file"><svg><use href="#i-image"/></svg>Pilih dari galeri</button></div>`;
+      return;
+    }
+    let src = '';
+    if (draft.blob) { draftURL = URL.createObjectURL(draft.blob); src = draftURL; }
+    else if (editing && editing.thumb) src = editing.thumb;
+    box.innerHTML = `${src ? `<img src="${esc(src)}" alt="Pratinjau foto nota">` : '<div class="photo-actions">Memuat foto…</div>'}
+      <div class="photo-over">
+        <button type="button" class="btn small" data-act="cam">Ganti</button>
+        <button type="button" class="btn small" data-act="rm">Hapus</button></div>`;
+    if (!draft.blob && editing) {
+      const want = draft, n = editing;
+      store.photo(n).then(b => { if (draft === want && b) { want.blob = b; renderPhotoBox(); } }).catch(() => {});
     }
   }
   $('#photoBox').addEventListener('click', e => {
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'cam') $('#camInput').click();
     else if (a === 'file') $('#fileInput').click();
-    else if (a === 'rm') { draftPhoto = null; renderPhotoBox(); }
+    else if (a === 'rm') { draft = { kind: 'none', blob: null }; renderPhotoBox(); }
   });
   async function onPick(e) {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     $('#photoBox').innerHTML = '<div class="photo-actions">Memproses foto…</div>';
-    draftPhoto = await compress(f);
+    draft = { kind: 'new', blob: await compress(f) };
     renderPhotoBox();
   }
   $('#camInput').addEventListener('change', onPick);
@@ -586,14 +674,18 @@
     $('#fPlate').value = note ? (note.plate || '') : (last?.plate || '');
     $('#fPay').value = note?.payment || '';
     $('#fNote').value = note?.note || '';
-    draftPhoto = note?.photo || null;
+    draft = note && store.hasPhoto(note)
+      ? { kind: 'existing', blob: note.photo instanceof Blob ? note.photo : (photoCache.get(note.photoId) || null) }
+      : { kind: 'none', blob: null };
     renderPhotoBox(); updatePPL();
     $('#formDlg').showModal();
   }
-  $('#formDlg').addEventListener('close', () => { if (draftURL) URL.revokeObjectURL(draftURL), draftURL = null; });
+  $('#formDlg').addEventListener('close', () => { if (draftURL) { URL.revokeObjectURL(draftURL); draftURL = null; } });
+  $('#formDlg').addEventListener('cancel', e => { if (saving) e.preventDefault(); });
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (saving) return;
     const amount = +digits(amountIn.value);
     if (!$('#fDate').value) { $('#fDate').focus(); return toast('Tanggal wajib diisi'); }
     if (!amount) { amountIn.focus(); return toast('Nominal wajib diisi'); }
@@ -611,27 +703,36 @@
       fuelType: type === 'bensin' ? $('#fFuel').value.trim() : '',
       liters: type === 'bensin' ? parseDec($('#fLiters').value) : null,
       odometer: type === 'bensin' ? (+digits($('#fOdo').value) || null) : null,
-      photo: draftPhoto,
       createdAt: editing?.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
+    const btn = $('#saveBtn');
+    saving = true; btn.disabled = true; btn.textContent = IS_GAS ? 'Menyimpan ke Sheet…' : 'Menyimpan…';
+    let saved;
     try {
-      await put(note);
+      saved = await store.save(note, draft);
     } catch (err) {
-      return toast('Gagal menyimpan: ' + (err?.message || err));
+      return toast('Gagal menyimpan: ' + errMsg(err), 5000);
+    } finally {
+      saving = false; btn.disabled = false; btn.textContent = 'Simpan';
     }
+    const wasEditing = !!editing;
     $('#formDlg').close();
-    if (filter.month !== 'all' && !note.date.startsWith(filter.month)) filter.month = note.date.slice(0, 7);
-    await load();
-    toast(editing ? 'Nota diperbarui' : 'Nota disimpan');
+    if (filter.month !== 'all' && !saved.date.startsWith(filter.month)) filter.month = saved.date.slice(0, 7);
+    upsert(saved);
+    toast(wasEditing ? 'Nota diperbarui' : IS_GAS ? 'Nota tersimpan di Google Sheet' : 'Nota disimpan');
   });
 
   // ---------- Detail ----------
-  let detailURL = null;
+  let detailURL = null, detailId = null;
   function openDetail(id) {
     const n = notes.find(x => x.id === id); if (!n) return;
-    if (detailURL) URL.revokeObjectURL(detailURL), detailURL = null;
-    if (n.photo) detailURL = URL.createObjectURL(n.photo);
+    detailId = id;
+    if (detailURL) { URL.revokeObjectURL(detailURL); detailURL = null; }
+    const has = store.hasPhoto(n);
+    const cached = n.photo instanceof Blob ? n.photo : photoCache.get(n.photoId);
+    if (cached) detailURL = URL.createObjectURL(cached);
+    const src = detailURL || n.thumb || '';
     const rows = [
       ['Tanggal', dayLabel(n.date) + (n.time ? `, ${n.time}` : '')],
       [n.type === 'bensin' ? 'SPBU / lokasi' : 'Lokasi', n.place],
@@ -642,29 +743,53 @@
       ['Pembayaran', n.payment],
       ['Catatan', n.note],
     ].filter(r => r && r[1]);
+    const photoHtml = !has ? '<div class="no-photo">Tidak ada foto nota</div>'
+      : `<div class="detail-wrap">${src ? `<img class="detail-photo" id="detailImg" src="${esc(src)}" alt="Foto nota" data-zoom>` : '<div class="no-photo" id="detailImg">Memuat foto…</div>'}
+         ${detailURL ? '' : '<p class="hint" id="detailHint">Memuat foto asli…</p>'}</div>`;
     $('#detail').innerHTML = `
       <div class="sheet-head"><h2><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(n.place || (n.type === 'bensin' ? 'Isi bensin' : 'Parkir'))}</h2>
         <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg><use href="#i-close"/></svg></button></div>
-      ${detailURL ? `<img class="detail-photo" src="${detailURL}" alt="Foto nota" data-zoom>` : '<div class="no-photo">Tidak ada foto nota</div>'}
+      ${photoHtml}
       <dl class="kv"><dt>Nominal</dt><dd class="big">${rp(n.amount)}</dd>
         ${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
       <div class="actions">
         <button class="btn danger" data-act="del"><svg><use href="#i-trash"/></svg>Hapus</button>
         <span class="spacer"></span>
-        ${detailURL ? '<button class="btn" data-act="dl"><svg><use href="#i-download"/></svg>Foto</button>' : ''}
+        ${n.photoUrl ? `<a class="btn" href="${esc(n.photoUrl)}" target="_blank" rel="noopener"><svg><use href="#i-folder"/></svg>Drive</a>` : ''}
+        ${has ? '<button class="btn" data-act="dl"><svg><use href="#i-download"/></svg>Foto</button>' : ''}
         <button class="btn primary" data-act="edit"><svg><use href="#i-edit"/></svg>Ubah</button>
       </div>`;
+    if (has && !detailURL) {
+      store.photo(n).then(b => {
+        if (detailId !== id || !b || !$('#detailDlg').open) return;
+        detailURL = URL.createObjectURL(b);
+        const old = $('#detailImg');
+        const img = document.createElement('img');
+        Object.assign(img, { className: 'detail-photo', id: 'detailImg', src: detailURL, alt: 'Foto nota' });
+        img.dataset.zoom = '';
+        old.replaceWith(img);
+        $('#detailHint')?.remove();
+      }).catch(err => { const h = $('#detailHint'); if (h) h.textContent = 'Foto gagal dimuat: ' + errMsg(err); });
+    }
     $('#detail').onclick = async e => {
-      if (e.target.closest('[data-zoom]')) { $('#viewer img').src = detailURL; return $('#viewer').showModal(); }
-      const a = e.target.closest('[data-act]')?.dataset.act;
+      if (e.target.closest('[data-zoom]')) { $('#viewer img').src = $('#detailImg').src; return $('#viewer').showModal(); }
+      const btn = e.target.closest('[data-act]'); const a = btn?.dataset.act;
       if (a === 'edit') { $('#detailDlg').close(); openForm(n); }
-      else if (a === 'dl') download(n.photo, `nota-${n.type}-${n.date}-${n.id.slice(0, 6)}.jpg`);
-      else if (a === 'del' && confirm('Hapus nota ini beserta fotonya? Tindakan ini tidak bisa dibatalkan.')) {
-        await del(n.id); $('#detailDlg').close(); await load(); toast('Nota dihapus');
+      else if (a === 'dl') {
+        try { const b = await store.photo(n); download(b, `nota-${n.type}-${n.date}-${n.id.slice(0, 6)}.${/png/.test(b.type) ? 'png' : 'jpg'}`); }
+        catch (err) { toast('Foto gagal diunduh: ' + errMsg(err)); }
+      }
+      else if (a === 'del' && confirm('Hapus nota ini beserta fotonya?' + (IS_GAS ? ' Foto dipindahkan ke Sampah Google Drive.' : ' Tindakan ini tidak bisa dibatalkan.'))) {
+        btn.disabled = true;
+        try { await store.remove(n); } catch (err) { btn.disabled = false; return toast('Gagal menghapus: ' + errMsg(err), 5000); }
+        $('#detailDlg').close();
+        setNotes(notes.filter(x => x.id !== n.id));
+        toast('Nota dihapus');
       }
     };
     $('#detailDlg').showModal();
   }
+  $('#detailDlg').addEventListener('close', () => { detailId = null; });
 
   // ---------- Filters ----------
   document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
@@ -676,27 +801,37 @@
   $('#search').addEventListener('input', e => { filter.q = e.target.value; render(); });
   $('#addBtn').addEventListener('click', () => openForm());
 
-  // ---------- Export / backup ----------
+  // ---------- Menu: sheet links, export, backup ----------
   $('#menuBtn').addEventListener('click', async () => {
-    let info = `${notes.length} nota tersimpan di perangkat ini (${notes.filter(n => n.photo).length} dengan foto).`;
-    try {
-      const est = await navigator.storage?.estimate?.();
-      if (est?.usage != null) info += ` Ruang terpakai ±${(est.usage / 1048576).toFixed(1)} MB.`;
-    } catch {}
-    info += ' Data hanya ada di browser ini — unduh cadangan secara berkala.';
+    const withPhoto = notes.filter(store.hasPhoto).length;
+    let info;
+    if (IS_GAS) {
+      info = `${notes.length} nota tersimpan di Google Sheet (${withPhoto} dengan foto di Google Drive).`;
+      $('#openSheet').href = sheetInfo.url; $('#openSheet').hidden = !sheetInfo.url;
+      $('#openFolder').href = sheetInfo.folderUrl; $('#openFolder').hidden = !sheetInfo.folderUrl;
+      $('#reloadBtn').hidden = false;
+    } else {
+      info = `${notes.length} nota tersimpan di perangkat ini (${withPhoto} dengan foto).`;
+      try {
+        const est = await navigator.storage?.estimate?.();
+        if (est?.usage != null) info += ` Ruang terpakai ±${(est.usage / 1048576).toFixed(1)} MB.`;
+      } catch {}
+      info += ' Data hanya ada di browser ini — unduh cadangan secara berkala, atau pasang versi Google Sheet.';
+    }
     $('#storageInfo').textContent = info;
     $('#menuDlg').showModal();
   });
+  $('#reloadBtn').addEventListener('click', async () => { $('#menuDlg').close(); await load(); toast('Data dimuat ulang'); });
 
   $('#csvBtn').addEventListener('click', () => {
     const items = filtered().slice().reverse();
     if (!items.length) return toast('Tidak ada nota untuk diekspor');
-    const cols = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Lokasi/SPBU', 'Jenis BBM', 'Liter', 'Harga/Liter', 'Odometer', 'Plat', 'Pembayaran', 'Catatan', 'Ada foto'];
+    const cols = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Lokasi/SPBU', 'Jenis BBM', 'Liter', 'Harga/Liter', 'Odometer', 'Plat', 'Pembayaran', 'Catatan', 'Foto'];
     const cell = v => { const s = String(v ?? ''); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = items.map(n => [n.date, n.time, typeLabel(n.type), n.amount, n.place, n.fuelType, n.liters ?? '',
-      n.liters ? Math.round(n.amount / n.liters) : '', n.odometer ?? '', n.plate, n.payment, n.note, n.photo ? 'Ya' : 'Tidak']);
-    const total = items.reduce((s, n) => s + n.amount, 0);
-    rows.push([], ['', '', 'TOTAL', total]);
+      n.liters ? Math.round(n.amount / n.liters) : '', n.odometer ?? '', n.plate, n.payment, n.note,
+      n.photoUrl || (store.hasPhoto(n) ? 'Ya' : 'Tidak')]);
+    rows.push([], ['', '', 'TOTAL', sum(items)]);
     const csv = '﻿' + [cols, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
     const tag = filter.month === 'all' ? 'semua' : filter.month;
     download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `nota-${filter.type === 'all' ? 'parkir-bensin' : filter.type}-${tag}.csv`);
@@ -704,13 +839,21 @@
 
   $('#backupBtn').addEventListener('click', async () => {
     if (!notes.length) return toast('Belum ada nota');
-    toast('Menyiapkan cadangan…');
     const out = [];
-    for (const n of notes) out.push({ ...n, photo: n.photo ? await blobToDataURL(n.photo) : null });
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (IS_GAS) toast(`Menyiapkan cadangan ${i + 1}/${notes.length}…`, 60000);
+      let blob = null;
+      if (store.hasPhoto(n)) { try { blob = await store.photo(n); } catch {} }
+      const { photo, photoId, photoUrl, thumb, ...rest } = n;
+      out.push({ ...rest, photo: blob ? await blobToDataURL(blob) : null });
+    }
     const json = JSON.stringify({ app: 'arsip-nota', version: 1, exportedAt: new Date().toISOString(), notes: out });
     download(new Blob([json], { type: 'application/json' }), `cadangan-nota-${todayStr()}.json`);
+    toast('Cadangan diunduh');
   });
 
+  // Restoring also moves notes between the device version and the Google Sheet version.
   $('#restoreBtn').addEventListener('click', () => $('#restoreInput').click());
   $('#restoreInput').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = '';
@@ -718,25 +861,35 @@
     try {
       const data = JSON.parse(await f.text());
       if (data.app !== 'arsip-nota' || !Array.isArray(data.notes)) throw new Error('Bukan file cadangan Arsip Nota');
-      let added = 0, updated = 0;
-      for (const raw of data.notes) {
-        if (!raw || !raw.id || !raw.date || !['parkir', 'bensin'].includes(raw.type)) continue;
-        const existing = notes.find(n => n.id === raw.id);
-        if (existing && (existing.updatedAt || 0) >= (raw.updatedAt || 0)) continue;
-        await put({ ...raw, amount: +raw.amount || 0, photo: raw.photo ? await dataURLToBlob(raw.photo) : null });
-        existing ? updated++ : added++;
-      }
       $('#menuDlg').close();
-      await load();
-      toast(`Dipulihkan: ${added} nota baru, ${updated} diperbarui`);
+      const todo = data.notes.filter(raw => {
+        if (!raw || !raw.id || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date) || !['parkir', 'bensin'].includes(raw.type)) return false;
+        const ex = notes.find(n => n.id === raw.id);
+        return !ex || (ex.updatedAt || 0) < (raw.updatedAt || 0);
+      });
+      let added = 0, updated = 0, failed = 0;
+      for (let i = 0; i < todo.length; i++) {
+        const { photo, photoId, photoUrl, thumb, ...rest } = todo[i];
+        toast(`Memulihkan ${i + 1}/${todo.length}…`, 60000);
+        const blob = typeof photo === 'string' && photo.startsWith('data:') ? dataURLToBlob(photo) : null;
+        const existed = notes.some(n => n.id === rest.id);
+        try {
+          const saved = await store.save({ ...rest, amount: +rest.amount || 0 }, blob ? { kind: 'new', blob } : { kind: 'none', blob: null });
+          notes = [saved, ...notes.filter(x => x.id !== saved.id)];
+          existed ? updated++ : added++;
+        } catch { failed++; }
+      }
+      setNotes(notes);
+      toast(`Dipulihkan: ${added} nota baru, ${updated} diperbarui` + (failed ? `, ${failed} gagal` : ''), 4000);
     } catch (err) {
-      toast('Gagal memulihkan: ' + (err?.message || err));
+      toast('Gagal memulihkan: ' + errMsg(err), 5000);
     }
   });
 
-  // Ask the browser to keep this data even under storage pressure.
-  navigator.storage?.persist?.().catch(() => {});
-  load().catch(err => { $('#list').innerHTML = `<div class="empty">Penyimpanan tidak tersedia: ${esc(err?.message || err)}</div>`; });
+  // ---------- Start ----------
+  $('#modeLabel').textContent = IS_GAS ? 'Tersinkron ke Google Sheet & Google Drive' : 'Parkir & bensin, tersimpan di perangkat ini';
+  if (!IS_GAS) navigator.storage?.persist?.().catch(() => {});
+  load();
 })();
 </script>
 </body>

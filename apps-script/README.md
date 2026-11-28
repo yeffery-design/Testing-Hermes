@@ -1,0 +1,65 @@
+# Arsip Nota — versi Google Sheet (Apps Script)
+
+`nota.html` di root repo adalah aplikasinya. Jika dibuka langsung di browser, data tersimpan di perangkat.
+Jika disajikan oleh Apps Script, aplikasi otomatis beralih ke mode **Google Sheet**:
+
+- Setiap nota menjadi satu baris di sheet **Nota** (tanggal, jam, jenis, nominal, lokasi/SPBU, BBM, liter,
+  harga/liter, odometer, plat, pembayaran, catatan, tautan foto, dibuat/diubah).
+- Foto nota disimpan di Google Drive, folder **Arsip Nota - Foto/2026-11/…**, bersifat privat (tidak dibagikan).
+  Kolom **Foto** berisi tautan *Lihat foto* ke file tersebut.
+- Sheet **Rekap** berisi total per bulan, dipisah Parkir dan Bensin.
+- Baris yang Anda ketik manual di sheet juga muncul di aplikasi (ID dibuat otomatis).
+
+## File
+
+| File di repo | Nama file di editor Apps Script |
+|---|---|
+| `apps-script/Code.gs` | `Code.gs` |
+| `nota.html` (root repo) | `nota` (file HTML, tanpa `.html`) |
+| `apps-script/appsscript.json` | `appsscript.json` (opsional, untuk zona waktu Asia/Jakarta) |
+
+## Cara pasang (±5 menit)
+
+1. Buat Google Sheet baru (buka `sheets.new`), beri nama misalnya *Arsip Nota Kendaraan*.
+2. Menu **Ekstensi → Apps Script**.
+3. Hapus isi `Code.gs`, lalu tempel seluruh isi `apps-script/Code.gs`.
+4. Klik **+ → HTML**, beri nama **`nota`**, hapus isinya, lalu tempel seluruh isi `nota.html`.
+5. (Opsional) **Setelan proyek** (ikon roda gigi) → centang *Tampilkan file manifes "appsscript.json"*,
+   lalu ganti isinya dengan `apps-script/appsscript.json`.
+6. Simpan (Ctrl+S). Pilih fungsi **`setup`** di toolbar lalu klik **Jalankan**.
+   Izinkan akses ke Spreadsheet dan Drive. Jika muncul *"Google belum memverifikasi aplikasi ini"*,
+   klik **Lanjutan → Buka … (tidak aman)** — itu normal untuk skrip milik Anda sendiri.
+   Sheet **Nota**, **Rekap**, dan folder foto di Drive akan dibuat.
+7. **Terapkan → Deployment baru → jenis: Aplikasi web**
+   - Jalankan sebagai: **Saya**
+   - Yang memiliki akses: **Hanya saya sendiri**
+   
+   Klik **Terapkan**, lalu salin URL yang berakhiran `/exec`.
+8. Buka URL itu di HP (login dengan akun Google yang sama), lalu pilih **Tambahkan ke layar utama**
+   agar terasa seperti aplikasi.
+
+Setelah sheet dimuat ulang, muncul juga menu **Arsip Nota → Buka aplikasi** di spreadsheet.
+
+## Memindahkan data dari versi perangkat
+
+Di versi yang dibuka langsung (data di perangkat): menu ⋮ → **Unduh cadangan lengkap**.
+Lalu di versi Google Sheet: menu ⋮ → **Pulihkan dari cadangan**, dan pilih file tadi. Nota beserta
+fotonya akan diunggah ke Sheet dan Drive.
+
+## Memperbarui kode
+
+Setelah mengganti isi `Code.gs` atau `nota`: **Terapkan → Kelola deployment → ✏️ Edit →
+Versi: Versi baru → Terapkan**. URL `/exec` tetap sama.
+
+## Catatan
+
+- **Privasi:** dengan *Jalankan sebagai: Saya*, siapa pun yang punya akses ke aplikasi web bisa menulis ke
+  sheet Anda. Biarkan akses **Hanya saya sendiri**. Untuk dipakai bersama (keluarga/tim), bagikan
+  spreadsheet dan folder foto ke mereka (Editor), jalankan `setup` sekali sebagai pemilik, lalu deploy
+  dengan *Jalankan sebagai: Pengguna yang mengakses aplikasi web* dan akses *Siapa saja yang memiliki
+  Akun Google*.
+- Aplikasi hanya bisa mengambil foto dari folder **Arsip Nota - Foto**, bukan file Drive lain.
+- Menghapus nota atau mengganti foto memindahkan foto lama ke **Sampah** Drive (masih bisa dipulihkan
+  selama 30 hari).
+- Kolom **Thumbnail** dan **Foto ID** disembunyikan. Jangan dihapus: aplikasi memakainya untuk pratinjau dan foto.
+  Urutan kolom boleh diubah dan kolom tambahan boleh ditambahkan; aplikasi membaca kolom berdasarkan judulnya.

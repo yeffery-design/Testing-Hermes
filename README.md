@@ -19,7 +19,7 @@ Single-file games that run in any browser. Open the HTML file directly; there's 
 
 ## Arsip Nota Kendaraan (`nota.html`)
 
-Aplikasi pencatatan dan arsip foto nota parkir & bensin. Semua data (termasuk foto) disimpan di perangkat lewat IndexedDB — tanpa server, tanpa akun.
+Aplikasi pencatatan dan arsip foto nota parkir & bensin. Jika dibuka langsung, semua data (termasuk foto) disimpan di perangkat lewat IndexedDB, tanpa server dan tanpa akun.
 
 - Foto nota langsung dari kamera HP atau pilih dari galeri; foto otomatis dikompres agar hemat ruang tetapi tetap terbaca
 - Catat tanggal, jam, nominal, lokasi/SPBU, plat nomor, metode pembayaran, dan catatan
@@ -28,3 +28,5 @@ Aplikasi pencatatan dan arsip foto nota parkir & bensin. Semua data (termasuk fo
 - Filter per jenis, per bulan, dan pencarian teks; daftar dikelompokkan per hari
 - Lihat foto layar penuh, unduh foto, ubah, atau hapus nota
 - Ekspor CSV sesuai filter (untuk laporan/reimburse) serta cadangan & pemulihan lengkap (.json berisi foto)
+- **Versi Google Sheet:** file yang sama bisa dipasang sebagai aplikasi web Apps Script. Data nota masuk ke Google Sheet
+  dan fotonya ke Google Drive, sehingga tersinkron di semua perangkat. Panduan pasang ada di [`apps-script/README.md`](apps-script/README.md).
