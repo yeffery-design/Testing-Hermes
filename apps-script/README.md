@@ -16,7 +16,7 @@ Jika disajikan oleh Apps Script, aplikasi otomatis beralih ke mode **Google Shee
 |---|---|
 | `apps-script/Code.gs` | `Code.gs` |
 | `nota.html` (root repo) | `nota` (file HTML, tanpa `.html`) |
-| `apps-script/appsscript.json` | `appsscript.json` (opsional, untuk zona waktu Asia/Jakarta) |
+| `apps-script/appsscript.json` | `appsscript.json` (opsional, zona waktu skrip Asia/Makassar) |
 
 ## Cara pasang (±5 menit)
 
@@ -29,7 +29,9 @@ Jika disajikan oleh Apps Script, aplikasi otomatis beralih ke mode **Google Shee
 6. Simpan (Ctrl+S). Pilih fungsi **`setup`** di toolbar lalu klik **Jalankan**.
    Izinkan akses ke Spreadsheet dan Drive. Jika muncul *"Google belum memverifikasi aplikasi ini"*,
    klik **Lanjutan → Buka … (tidak aman)** — itu normal untuk skrip milik Anda sendiri.
-   Sheet **Nota**, **Rekap**, dan folder foto di Drive akan dibuat.
+   Sheet **Nota**, **Rekap**, dan folder foto di Drive akan dibuat, dan zona waktu spreadsheet
+   diatur ke **Asia/Makassar (WITA, UTC+8)**. Untuk zona lain, ubah `TIME_ZONE` di awal `Code.gs`
+   (misalnya `Asia/Jakarta` atau `Asia/Jayapura`) lalu jalankan `setup` lagi.
 7. **Terapkan → Deployment baru → jenis: Aplikasi web**
    - Jalankan sebagai: **Saya**
    - Yang memiliki akses: **Hanya saya sendiri**

@@ -12,6 +12,7 @@ var SHEET_NAME = 'Nota';
 var REKAP_NAME = 'Rekap';
 var FOLDER_NAME = 'Arsip Nota - Foto';
 var APP_TITLE = 'Arsip Nota Kendaraan';
+var TIME_ZONE = 'Asia/Makassar'; // WITA (UTC+8)
 
 // [kunci di aplikasi, judul kolom di sheet, format angka]
 var COLS = [
@@ -61,8 +62,10 @@ function openAppDialog() {
 /** Jalankan sekali dari editor untuk memberi izin dan membuat sheet + folder foto. */
 function setup() {
   var sh = getSheet_();
+  var ss = sh.getParent();
+  if (ss.getSpreadsheetTimeZone() !== TIME_ZONE) ss.setSpreadsheetTimeZone(TIME_ZONE);
   var folder = getFolder_();
-  var info = 'Sheet: ' + sh.getParent().getUrl() + '\nFolder foto: ' + folder.getUrl();
+  var info = 'Sheet: ' + ss.getUrl() + '\nZona waktu: ' + TIME_ZONE + '\nFolder foto: ' + folder.getUrl();
   Logger.log(info);
   return info;
 }
@@ -238,6 +241,7 @@ function getSpreadsheet_() {
     try { return SpreadsheetApp.openById(id); } catch (e) { /* terhapus: buat ulang */ }
   }
   var ss = SpreadsheetApp.create(APP_TITLE);
+  ss.setSpreadsheetTimeZone(TIME_ZONE);
   props.setProperty('SHEET_ID', ss.getId());
   return ss;
 }
