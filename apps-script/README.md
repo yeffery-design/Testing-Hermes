@@ -65,3 +65,13 @@ Versi: Versi baru → Terapkan**. URL `/exec` tetap sama.
   selama 30 hari).
 - Kolom **Thumbnail** dan **Foto ID** disembunyikan. Jangan dihapus: aplikasi memakainya untuk pratinjau dan foto.
   Urutan kolom boleh diubah dan kolom tambahan boleh ditambahkan; aplikasi membaca kolom berdasarkan judulnya.
+
+## Jika `setup` gagal
+
+`setup` mencatat setiap langkahnya (1/4 sampai 4/4) di **Log eksekusi**, jadi terlihat di langkah mana error terjadi.
+
+- **"An unknown error has occurred, please try again later."** tanpa nomor baris berarti error terjadi di sisi
+  Google, bukan di kode. Penyebab paling umum adalah login dengan **beberapa akun Google sekaligus** di browser
+  yang sama. Buka spreadsheet di jendela Incognito/Private dan login hanya dengan satu akun, lalu jalankan lagi.
+  Bisa juga gangguan sementara: tunggu beberapa menit dan coba lagi.
+- Jalankan fungsi **`cekKoneksi`** untuk menguji izin Spreadsheet dan Drive saja, tanpa membuat apa pun.

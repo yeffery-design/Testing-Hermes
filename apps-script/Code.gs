@@ -61,13 +61,34 @@ function openAppDialog() {
 
 /** Jalankan sekali dari editor untuk memberi izin dan membuat sheet + folder foto. */
 function setup() {
-  var sh = getSheet_();
-  var ss = sh.getParent();
-  if (ss.getSpreadsheetTimeZone() !== TIME_ZONE) ss.setSpreadsheetTimeZone(TIME_ZONE);
-  var folder = getFolder_();
-  var info = 'Sheet: ' + ss.getUrl() + '\nZona waktu: ' + TIME_ZONE + '\nFolder foto: ' + folder.getUrl();
-  Logger.log(info);
+  // Setiap langkah dicatat di Log eksekusi, supaya kalau ada error terlihat di langkah mana.
+  var step = function (label, fn) {
+    console.log('▶ ' + label + '…');
+    try {
+      var out = fn();
+      console.log('✔ ' + label);
+      return out;
+    } catch (e) {
+      console.error('✖ Gagal di langkah "' + label + '": ' + (e && e.message ? e.message : e));
+      throw e;
+    }
+  };
+  var ss = step('1/4 Membuka spreadsheet', getSpreadsheet_);
+  var sh = step('2/4 Menyiapkan sheet Nota & Rekap', getSheet_);
+  step('3/4 Mengatur zona waktu ' + TIME_ZONE, function () {
+    if (ss.getSpreadsheetTimeZone() !== TIME_ZONE) ss.setSpreadsheetTimeZone(TIME_ZONE);
+  });
+  var folder = step('4/4 Menyiapkan folder foto di Drive', getFolder_);
+  var info = 'Selesai.\nSheet: ' + ss.getUrl() + '\nZona waktu: ' + TIME_ZONE + '\nFolder foto: ' + folder.getUrl();
+  console.log(info);
   return info;
+}
+
+/** Tes kecil: hanya membaca nama spreadsheet. Dipakai untuk memastikan izin & akun sudah benar. */
+function cekKoneksi() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  console.log(ss ? 'Terhubung ke spreadsheet: ' + ss.getName() : 'Skrip ini tidak menempel di spreadsheet (skrip mandiri).');
+  console.log('Drive OK, folder root: ' + DriveApp.getRootFolder().getName());
 }
 
 /* ------------------------------------------------------------------ */
