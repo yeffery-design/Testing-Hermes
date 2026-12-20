@@ -160,7 +160,7 @@ function saveResi(d, base64, mimeType) {
       const folder = folderId ? DriveApp.getFolderById(folderId) : DriveApp.getRootFolder();
       const ext = (mimeType || 'image/jpeg').split('/')[1] || 'jpg';
       const blob = Utilities.newBlob(Utilities.base64Decode(base64), mimeType || 'image/jpeg',
-        noResi + '_' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmmss') + '.' + ext);
+        noResi + '_' + Utilities.formatDate(new Date(), 'Asia/Makassar', 'yyyyMMdd_HHmmss') + '.' + ext);
       link = folder.createFile(blob).getUrl();
     }
 
