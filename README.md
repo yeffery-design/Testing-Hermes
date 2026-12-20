@@ -32,4 +32,3 @@ Aplikasi pencatatan dan arsip foto nota parkir, bensin, dan support. Jika dibuka
 - Ekspor CSV sesuai filter (untuk laporan/reimburse) serta cadangan & pemulihan lengkap (.json berisi foto)
 - **Versi Google Sheet:** file yang sama bisa dipasang sebagai aplikasi web Apps Script. Data nota masuk ke Google Sheet
   dan fotonya ke Google Drive, sehingga tersinkron di semua perangkat. Panduan pasang ada di [`apps-script/README.md`](apps-script/README.md).
-- **Baca nota dengan AI (versi Google Sheet, opsional):** foto nota dibaca Claude dan formulir terisi otomatis; hasilnya tetap diperiksa sebelum disimpan.

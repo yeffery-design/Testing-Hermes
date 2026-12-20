@@ -83,32 +83,3 @@ Ganti isi `Code.gs` dan file HTML `nota`, lalu terapkan versi baru (lihat *Mempe
 Kolom baru **Yang Berhak**, **Jenis Support**, dan **Tujuan/Penerima** otomatis ditambahkan di ujung kanan
 sheet **Nota** saat nota pertama dimuat atau disimpan; data lama tidak berubah. Nota lama tetap tampil,
 dengan kolom *Yang Berhak* kosong sampai Anda mengisinya (bisa langsung diketik di sheet).
-
-## Baca nota otomatis dengan AI (opsional)
-
-Setelah Anda memotret atau memilih foto nota, AI (Claude) membaca isinya dan mengisi formulir:
-jenis nota, tanggal, jam, nominal, lokasi/SPBU, cara bayar, serta jenis BBM, liter, odometer, dan plat bila tercetak.
-Isian yang sudah Anda ketik tidak ditimpa. Isian hasil AI diberi bingkai ungu dan **selalu perlu diperiksa**
-sebelum menekan Simpan. Tombol **✨ Baca AI** pada foto membaca ulang dan menimpa isian.
-Nama yang berhak atas nota tidak diisi AI.
-
-**Cara mengaktifkan**
-1. Buat kunci API di <https://console.anthropic.com> (menu API keys) dan isi saldo kreditnya. Akun Claude.ai
-   biasa tidak otomatis memiliki akses API.
-2. Di spreadsheet: menu **Arsip Nota → Atur kunci AI** lalu tempel kunci (diawali `sk-ant-`).
-   Cara lain: Editor Apps Script → **Setelan proyek → Properti skrip → Tambah** dengan nama `ANTHROPIC_API_KEY`.
-3. Jalankan fungsi **`cekAI`** sekali dari editor. Google akan meminta izin baru
-   (*menyambungkan ke layanan eksternal*): izinkan.
-4. Terapkan versi baru (**Terapkan → Kelola deployment → Edit → Versi baru**) dan buka ulang aplikasinya.
-
-Kunci hanya tersimpan di Properti Skrip dan tidak pernah dikirim ke browser.
-
-**Biaya dan model.** Bawaannya `claude-opus-5-5` (±$0,01 atau sekitar Rp150–200 per foto nota; periksa harga terbaru di
-console.anthropic.com). Untuk lebih hemat, tambahkan properti skrip `AI_MODEL` dengan nilai `claude-haiku-5-5`
-(jauh lebih murah, tetapi tulisan buram lebih sering salah baca).
-
-**Privasi.** Foto yang dibaca AI dikirim ke API Anthropic, hanya saat Anda memilih foto atau menekan ✨ Baca AI.
-Jangan aktifkan jika nota berisi data yang tidak boleh keluar dari Google.
-
-Fitur ini hanya ada di versi Google Sheet. Versi yang dibuka langsung di browser tidak memilikinya, karena
-kunci API tidak aman disimpan di browser.

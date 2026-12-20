@@ -156,9 +156,6 @@
     background: var(--surface-2); overflow: hidden; position: relative; margin-bottom: 14px;
   }
   .photo-box img { width: 100%; max-height: 300px; object-fit: contain; display: block; background: #000; }
-  .ai-status { font-size: 13px; margin: -6px 0 14px; padding: 8px 10px; border-radius: 10px; background: var(--support-soft); color: var(--ink); }
-  .ai-status.err { background: var(--bensin-soft); }
-  .ai-filled { box-shadow: inset 0 0 0 2px var(--support) !important; }
   .photo-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 16px; }
   .photo-over { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
 
@@ -292,7 +289,6 @@
     </div>
 
     <div class="photo-box" id="photoBox"></div>
-    <div class="ai-status" id="aiStatus" role="status" hidden></div>
     <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
     <input type="file" id="fileInput" accept="image/*" hidden>
 
@@ -661,7 +657,6 @@
     else if (editing && editing.thumb) src = editing.thumb;
     box.innerHTML = `${src ? `<img src="${esc(src)}" alt="Pratinjau foto nota">` : '<div class="photo-actions">Memuat foto…</div>'}
       <div class="photo-over">
-        ${aiEnabled && draft.blob ? '<button type="button" class="btn small" data-act="ai">✨ Baca AI</button>' : ''}
         <button type="button" class="btn small" data-act="cam">Ganti</button>
         <button type="button" class="btn small" data-act="rm">Hapus</button></div>`;
     if (!draft.blob && editing) {
@@ -673,8 +668,7 @@
     const a = e.target.closest('[data-act]')?.dataset.act;
     if (a === 'cam') $('#camInput').click();
     else if (a === 'file') $('#fileInput').click();
-    else if (a === 'ai') runScan(true);
-    else if (a === 'rm') { draft = { kind: 'none', blob: null }; setAiStatus(''); renderPhotoBox(); }
+    else if (a === 'rm') { draft = { kind: 'none', blob: null }; renderPhotoBox(); }
   });
   async function onPick(e) {
     const f = e.target.files[0]; e.target.value = '';
@@ -682,58 +676,9 @@
     $('#photoBox').innerHTML = '<div class="photo-actions">Memproses foto…</div>';
     draft = { kind: 'new', blob: await compress(f) };
     renderPhotoBox();
-    if (aiEnabled) runScan(false);
   }
   $('#camInput').addEventListener('change', onPick);
   $('#fileInput').addEventListener('change', onPick);
-
-  // ---------- AI: read the receipt photo and pre-fill the form (Sheet mode only) ----------
-  let aiEnabled = false;
-  function setAiStatus(msg, err) {
-    const el = $('#aiStatus'); el.hidden = !msg; el.textContent = msg || ''; el.classList.toggle('err', !!err);
-  }
-  function mark(el) {
-    el.classList.add('ai-filled');
-    el.addEventListener('input', () => el.classList.remove('ai-filled'), { once: true });
-  }
-  // overwrite=false only fills empty fields, so nothing the user already typed is replaced.
-  function applyScan(r, overwrite) {
-    const setVal = (el, v) => {
-      if (v == null || v === '' || v === 0) return false;
-      if (!overwrite && String(el.value).trim() && el.value !== el.dataset.auto) return false;   // dataset.auto = form default, safe to replace
-      el.value = v; el.dispatchEvent(new Event('input')); mark(el); return true;
-    };
-    const fresh = !$('#fAmount').value && !$('#fPlace').value.trim();
-    if ((overwrite || fresh) && r.type && r.type !== form.dataset.type) setType(r.type);
-    let n = 0;
-    n += setVal($('#fDate'), r.date); n += setVal($('#fTime'), r.time);
-    n += setVal($('#fAmount'), r.amount ? String(r.amount) : '');
-    n += setVal($('#fPlace'), r.place);
-    if (r.payment && [...$('#fPay').options].some(o => o.value === r.payment || o.text === r.payment)) n += setVal($('#fPay'), r.payment);
-    if (form.dataset.type === 'bensin') {
-      n += setVal($('#fFuel'), r.fuelType);
-      n += setVal($('#fLiters'), r.liters ? String(r.liters).replace('.', ',') : '');
-      n += setVal($('#fOdo'), r.odometer ? String(r.odometer) : '');
-    }
-    if (form.dataset.type === 'support') { n += setVal($('#fSType'), r.supportType); n += setVal($('#fRecipient'), r.recipient); }
-    else n += setVal($('#fPlate'), r.plate);
-    return n;
-  }
-  async function runScan(overwrite) {
-    const blob = draft.blob, mine = draft;
-    if (!blob) return;
-    setAiStatus('✨ AI sedang membaca nota…');
-    try {
-      const data = (await blobToDataURL(blob)).split(',')[1];
-      const r = await gs('api_scan', { data, mime: blob.type || 'image/jpeg' });
-      if (draft !== mine) return;   // photo was replaced or removed meanwhile
-      const n = applyScan(r, overwrite);
-      setAiStatus(n ? `✨ ${n} isian terisi otomatis (keyakinan ${r.confidence}). Periksa kembali sebelum menyimpan.` + (r.warning ? ` Catatan AI: ${r.warning}` : '')
-                    : 'AI tidak menemukan data baru untuk diisi.' + (r.warning ? ` ${r.warning}` : ''));
-    } catch (err) {
-      if (draft === mine) setAiStatus('Pembacaan AI gagal: ' + errMsg(err) + '. Isi manual saja.', true);
-    }
-  }
 
   const amountIn = $('#fAmount');
   amountIn.addEventListener('input', () => {
@@ -756,8 +701,6 @@
     setType(note?.type || last?.type || 'parkir');
     $('#fDate').value = note?.date || todayStr();
     $('#fTime').value = note ? (note.time || '') : nowTime();
-    $('#fDate').dataset.auto = note ? '' : $('#fDate').value;
-    $('#fTime').dataset.auto = note ? '' : $('#fTime').value;
     amountIn.value = note?.amount ? note.amount.toLocaleString('id-ID') : '';
     $('#fPlace').value = note?.place || '';
     $('#fFuel').value = note?.fuelType || '';
@@ -772,7 +715,6 @@
     draft = note && store.hasPhoto(note)
       ? { kind: 'existing', blob: note.photo instanceof Blob ? note.photo : (photoCache.get(note.photoId) || null) }
       : { kind: 'none', blob: null };
-    setAiStatus('');
     renderPhotoBox(); updatePPL();
     $('#formDlg').showModal();
   }
@@ -908,8 +850,7 @@
     const withPhoto = notes.filter(store.hasPhoto).length;
     let info;
     if (IS_GAS) {
-      info = `${notes.length} nota tersimpan di Google Sheet (${withPhoto} dengan foto di Google Drive).` +
-        (aiEnabled ? ' Baca nota otomatis dengan AI: aktif.' : ' Baca nota otomatis dengan AI belum aktif (spreadsheet: Arsip Nota → Atur kunci AI).');
+      info = `${notes.length} nota tersimpan di Google Sheet (${withPhoto} dengan foto di Google Drive).`;
       $('#openSheet').href = sheetInfo.url; $('#openSheet').hidden = !sheetInfo.url;
       $('#openFolder').href = sheetInfo.folderUrl; $('#openFolder').hidden = !sheetInfo.folderUrl;
       $('#reloadBtn').hidden = false;
@@ -992,7 +933,6 @@
   // ---------- Start ----------
   $('#modeLabel').textContent = IS_GAS ? 'Tersinkron ke Google Sheet & Google Drive' : 'Parkir, bensin & support, tersimpan di perangkat ini';
   if (!IS_GAS) navigator.storage?.persist?.().catch(() => {});
-  if (IS_GAS) gs('api_aiStatus').then(r => { aiEnabled = !!r.enabled; }).catch(() => {});
   load();
 })();
 </script>
