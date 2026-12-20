@@ -14,9 +14,16 @@ Foto resi → Gemini membaca isinya → data bisa dikoreksi → tersimpan di Goo
 5. Jalankan fungsi `setup()` sekali dan beri izin. Lihat Logs untuk link Spreadsheet.
 6. **Deploy → New deployment → Web app** (Execute as: Me). Buka URL-nya di HP, lalu "Add to Home Screen".
 
+## Fitur
+- **Create**: foto resi → Gemini → koreksi → simpan (tab *Input*).
+- **Read**: tab *Data* menampilkan 50 resi terbaru + pencarian di semua kolom.
+- **Update**: tombol *Edit* pada tiap resi mengubah data di sheet (foto & pencatat tidak berubah).
+- **Delete**: tombol *Hapus* (dengan konfirmasi) menghapus baris; foto dipindah ke Trash Drive (bisa dipulihkan 30 hari).
+- Tiap baris punya kolom **ID** (otomatis) sebagai kunci; jangan dihapus/diubah manual. Baris lama tanpa ID diisi otomatis.
+
 ## Kolom di sheet "Resi Masuk"
 Timestamp, Tanggal Terima, Ekspedisi, No Resi, Pengirim, Penerima, No Telp Penerima,
-Alamat Tujuan, Isi Barang, Jumlah Koli, Berat (kg), Catatan, Link Foto, Dicatat Oleh.
+Alamat Tujuan, Isi Barang, Jumlah Koli, Berat (kg), Catatan, Link Foto, Dicatat Oleh, ID.
 
 ## Catatan
 - Deteksi duplikat berdasarkan No Resi (peringatan sebelum menyimpan).
