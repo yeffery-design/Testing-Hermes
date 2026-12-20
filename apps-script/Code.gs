@@ -11,7 +11,7 @@
 var SHEET_NAME = 'Nota';
 var REKAP_NAME = 'Rekap';
 var FOLDER_NAME = 'Arsip Nota - Foto';
-var APP_TITLE = 'Arsip Nota Kendaraan';
+var APP_TITLE = 'Arsip Nota Kendaraan dan Support';
 var TIME_ZONE = 'Asia/Makassar'; // WITA (UTC+8)
 
 // [kunci di aplikasi, judul kolom di sheet, format angka]
@@ -21,6 +21,9 @@ var COLS = [
   ['time', 'Jam', '@'],
   ['type', 'Jenis', '@'],
   ['amount', 'Nominal', '"Rp"#,##0'],
+  ['owner', 'Yang Berhak', '@'],
+  ['supportType', 'Jenis Support', '@'],
+  ['recipient', 'Tujuan/Penerima', '@'],
   ['place', 'Lokasi/SPBU', '@'],
   ['fuelType', 'Jenis BBM', '@'],
   ['liters', 'Liter', '0.00'],
@@ -156,7 +159,7 @@ function api_save(note, photo) {
     if (thumb.length > 45000) thumb = ''; // batas isi sel 50.000 karakter
 
     var now = Date.now();
-    var type = note.type === 'bensin' ? 'bensin' : 'parkir';
+    var type = note.type === 'bensin' || note.type === 'support' ? note.type : 'parkir';
     var amount = Math.max(0, Math.round(Number(note.amount) || 0));
     var liters = type === 'bensin' ? num_(note.liters) : null;
     var rec = {
@@ -165,11 +168,14 @@ function api_save(note, photo) {
       time: /^\d{2}:\d{2}$/.test(String(note.time)) ? String(note.time) : '',
       type: type,
       amount: amount,
+      owner: str_(note.owner),
+      supportType: type === 'support' ? str_(note.supportType) : '',
+      recipient: type === 'support' ? str_(note.recipient) : '',
       place: str_(note.place),
       fuelType: type === 'bensin' ? str_(note.fuelType) : '',
       liters: liters,
       odometer: type === 'bensin' ? num_(note.odometer) : null,
-      plate: str_(note.plate).toUpperCase(),
+      plate: type === 'support' ? '' : str_(note.plate).toUpperCase(),
       payment: str_(note.payment),
       note: str_(note.note),
       photoId: photoId,
@@ -182,8 +188,11 @@ function api_save(note, photo) {
       id: rec.id,
       date: Utilities.parseDate(rec.date, tz, 'yyyy-MM-dd'),
       time: rec.time,
-      type: type === 'bensin' ? 'Bensin' : 'Parkir',
+      type: typeLabel_(type),
       amount: rec.amount,
+      owner: text_(rec.owner),
+      supportType: text_(rec.supportType),
+      recipient: text_(rec.recipient),
       place: text_(rec.place),
       fuelType: text_(rec.fuelType),
       liters: rec.liters == null ? '' : rec.liters,
@@ -305,7 +314,7 @@ function formatSheet_(sh) {
   ensureRekap_(sh.getParent(), map);
 }
 
-/** Sheet "Rekap": total per bulan, dipisah Parkir dan Bensin. */
+/** Sheet "Rekap": total per bulan, dipisah Bensin, Parkir, dan Support. */
 function ensureRekap_(ss, map) {
   if (ss.getSheetByName(REKAP_NAME) || !map.date || !map.type || !map.amount) return;
   var r = ss.insertSheet(REKAP_NAME);
@@ -365,7 +374,8 @@ function rowToNote_(get, tz) {
   var tm = time.match(/^(\d{1,2})[:.](\d{2})/);
   time = tm ? pad_(tm[1]) + ':' + tm[2] : '';
 
-  var type = /bensin|bbm|fuel/i.test(String(get('type'))) ? 'bensin' : 'parkir';
+  var tv = String(get('type'));
+  var type = /bensin|bbm|fuel/i.test(tv) ? 'bensin' : /support/i.test(tv) ? 'support' : 'parkir';
   var photoId = String(get('photoId') || '').trim();
   return {
     id: String(get('id') || '').trim(),
@@ -374,6 +384,9 @@ function rowToNote_(get, tz) {
     type: type,
     amount: num_(get('amount')) || 0,
     place: String(get('place') || ''),
+    owner: String(get('owner') || ''),
+    supportType: String(get('supportType') || ''),
+    recipient: String(get('recipient') || ''),
     fuelType: String(get('fuelType') || ''),
     liters: num_(get('liters')),
     odometer: num_(get('odometer')),
@@ -417,11 +430,11 @@ function savePhoto_(note, id, b64, mime) {
   var ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
   var folder = getSubfolder_(getFolder_(), String(note.date).slice(0, 7));
   var place = str_(note.place).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40);
-  var name = [note.date, note.type === 'bensin' ? 'bensin' : 'parkir', place, id.slice(0, 6)]
+  var name = [note.date, typeKey_(note.type), place, id.slice(0, 6)]
     .filter(function (s) { return s; }).join('_') + '.' + ext;
   var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, name);
   var file = folder.createFile(blob);
-  file.setDescription('Nota ' + (note.type === 'bensin' ? 'bensin' : 'parkir') + ' ' + note.date +
+  file.setDescription('Nota ' + typeKey_(note.type) + ' ' + note.date +
     (note.place ? ' — ' + str_(note.place) : '') + ' — Rp' + (Number(note.amount) || 0));
   return file;
 }
@@ -453,6 +466,8 @@ function driveUrl_(id) {
 /* Utilitas                                                            */
 /* ------------------------------------------------------------------ */
 
+function typeKey_(t) { return t === 'bensin' || t === 'support' ? t : 'parkir'; }
+function typeLabel_(t) { return t === 'bensin' ? 'Bensin' : t === 'support' ? 'Support' : 'Parkir'; }
 function pad_(n) { return ('0' + n).slice(-2); }
 function str_(v) { return v == null ? '' : String(v).trim().slice(0, 1000); }
 /** Teks yang diawali = + - @ diberi apostrof agar tidak dibaca sebagai rumus. */

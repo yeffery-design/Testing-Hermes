@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f4f1ea">
-<title>Arsip Nota Kendaraan</title>
+<title>Arsip Nota Kendaraan dan Support</title>
 <style>
   /* Layout: header with monthly summary, filter bar, list of notes grouped by day, a floating add button.
      Forms and details open as bottom sheets (<dialog>). Everything is stored on the device in IndexedDB. */
@@ -21,6 +21,8 @@
     --parkir-soft: #dfe8f6;
     --bensin: #b5521b;
     --bensin-soft: #f6e3d6;
+    --support: #6a4aa0;
+    --support-soft: #e9e2f4;
     --danger: #b3261e;
     --shadow: 0 1px 2px rgba(40,30,10,.08), 0 6px 20px rgba(40,30,10,.08);
     --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -31,7 +33,7 @@
     :root:not([data-theme="light"]) {
       --bg: #161714; --surface: #20211d; --surface-2: #2a2b26; --ink: #ecebe6; --muted: #a29f95;
       --line: #393a33; --accent: #4fb89c; --accent-ink: #0d1a16;
-      --parkir: #86afef; --parkir-soft: #22304a; --bensin: #f0a070; --bensin-soft: #43291b;
+      --parkir: #86afef; --parkir-soft: #22304a; --bensin: #f0a070; --bensin-soft: #43291b; --support: #bda3ee; --support-soft: #35294f;
       --danger: #f2a39c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.35);
       color-scheme: dark;
     }
@@ -39,7 +41,7 @@
   :root[data-theme="dark"] {
     --bg: #161714; --surface: #20211d; --surface-2: #2a2b26; --ink: #ecebe6; --muted: #a29f95;
     --line: #393a33; --accent: #4fb89c; --accent-ink: #0d1a16;
-    --parkir: #86afef; --parkir-soft: #22304a; --bensin: #f0a070; --bensin-soft: #43291b;
+    --parkir: #86afef; --parkir-soft: #22304a; --bensin: #f0a070; --bensin-soft: #43291b; --support: #bda3ee; --support-soft: #35294f;
     --danger: #f2a39c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.35);
     color-scheme: dark;
   }
@@ -70,14 +72,16 @@
   }
   .summary .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
   .summary .total { font-family: var(--mono); font-size: 28px; font-weight: 600; margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
-  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .split > div { border-radius: 12px; padding: 10px 12px; }
+  .split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .split > div { border-radius: 12px; padding: 10px; min-width: 0; }
   .split .p { background: var(--parkir-soft); }
   .split .b { background: var(--bensin-soft); }
+  .split .u { background: var(--support-soft); }
   .split .k { font-size: 12px; font-weight: 600; }
   .split .p .k { color: var(--parkir); }
   .split .b .k { color: var(--bensin); }
-  .split .v { font-family: var(--mono); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .split .u .k { color: var(--support); }
+  .split .v { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; font-weight: 600; font-variant-numeric: tabular-nums; }
   .split .s { font-size: 12px; color: var(--muted); }
 
   .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; align-items: center; }
@@ -112,6 +116,7 @@
   .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-right: 6px; vertical-align: 1px; }
   .tag.parkir { background: var(--parkir-soft); color: var(--parkir); }
   .tag.bensin { background: var(--bensin-soft); color: var(--bensin); }
+  .tag.support { background: var(--support-soft); color: var(--support); }
   .min-w { min-width: 0; }
 
   .empty { text-align: center; color: var(--muted); padding: 48px 16px; }
@@ -136,7 +141,7 @@
   .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
   .sheet-head h2 { font-size: 18px; margin: 0; }
 
-  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
   .seg label {
     border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; cursor: pointer; font-weight: 600;
   }
@@ -144,6 +149,7 @@
   .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 4px; }
   .seg label:has(input[value="parkir"]:checked) { border-color: var(--parkir); background: var(--parkir-soft); color: var(--parkir); }
   .seg label:has(input[value="bensin"]:checked) { border-color: var(--bensin); background: var(--bensin-soft); color: var(--bensin); }
+  .seg label:has(input[value="support"]:checked) { border-color: var(--support); background: var(--support-soft); color: var(--support); }
 
   .photo-box {
     border: 1.5px dashed var(--line); border-radius: 14px; min-height: 140px; display: grid; place-items: center;
@@ -162,8 +168,10 @@
   .field textarea { resize: vertical; min-height: 60px; }
   .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .only-bensin { display: contents; }
-  form[data-type="parkir"] .only-bensin { display: none; }
+  form[data-type="support"] .plate-field { display: none; }
+  .only-bensin, .only-support { display: contents; }
+  form:not([data-type="bensin"]) .only-bensin { display: none; }
+  form:not([data-type="support"]) .only-support { display: none; }
 
   .btn {
     border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 14px;
@@ -220,6 +228,7 @@
   <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
   <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
   <symbol id="i-p" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 17V7h3a3 3 0 010 6h-3"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/></symbol>
   <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M3 21h12M7 8h4"/><path d="M14 10h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9l-3-3"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></symbol>
@@ -232,7 +241,7 @@
 
 <header class="wrap">
   <div class="top">
-    <h1>Arsip Nota Kendaraan<small id="modeLabel">Parkir &amp; bensin, lengkap dengan foto nota</small></h1>
+    <h1>Arsip Nota Kendaraan dan Support<small id="modeLabel">Parkir, bensin &amp; support, lengkap dengan foto nota</small></h1>
     <button class="icon-btn" id="menuBtn" aria-label="Menu ekspor dan cadangan"><svg><use href="#i-menu"/></svg></button>
   </div>
 
@@ -242,6 +251,7 @@
     <div class="split">
       <div class="p"><div class="k">Parkir</div><div class="v" id="sumP">Rp0</div><div class="s" id="sumPc">0 nota</div></div>
       <div class="b"><div class="k">Bensin</div><div class="v" id="sumB">Rp0</div><div class="s" id="sumBc">0 nota</div></div>
+      <div class="u"><div class="k">Support</div><div class="v" id="sumU">Rp0</div><div class="s" id="sumUc">0 nota</div></div>
     </div>
   </section>
 </header>
@@ -252,6 +262,7 @@
       <button class="chip" data-type="all" aria-pressed="true">Semua</button>
       <button class="chip" data-type="parkir" aria-pressed="false">Parkir</button>
       <button class="chip" data-type="bensin" aria-pressed="false">Bensin</button>
+      <button class="chip" data-type="support" aria-pressed="false">Support</button>
     </div>
     <label class="sr" for="monthSel">Periode</label>
     <select id="monthSel"></select>
@@ -274,6 +285,7 @@
     <div class="seg" role="radiogroup" aria-label="Jenis nota">
       <label><input type="radio" name="type" value="parkir" checked><span>🅿️ Parkir</span></label>
       <label><input type="radio" name="type" value="bensin"><span>⛽ Bensin</span></label>
+      <label><input type="radio" name="type" value="support"><span>🤝 Support</span></label>
     </div>
 
     <div class="photo-box" id="photoBox"></div>
@@ -291,6 +303,18 @@
         <label for="fPlace" id="placeLabel">Lokasi parkir</label>
         <input id="fPlace" name="place" list="placeList" autocomplete="off" placeholder="mis. Mall Grand Indonesia">
         <datalist id="placeList"></datalist>
+      </div>
+      <div class="only-support">
+        <div class="field">
+          <label for="fSType">Jenis support</label>
+          <input id="fSType" name="supportType" list="sTypeList" autocomplete="off" placeholder="mis. Transport, Konsumsi">
+          <datalist id="sTypeList"></datalist>
+        </div>
+        <div class="field">
+          <label for="fRecipient">Tujuan / Penerima</label>
+          <input id="fRecipient" name="recipient" list="recipientList" autocomplete="off" placeholder="mis. Tim lapangan, Pak Budi">
+          <datalist id="recipientList"></datalist>
+        </div>
       </div>
       <div class="only-bensin">
         <div class="field">
@@ -312,7 +336,12 @@
           <input id="fOdo" name="odometer" inputmode="numeric" autocomplete="off" placeholder="opsional">
         </div>
       </div>
-      <div class="field">
+      <div class="field full">
+        <label for="fOwner">Nama yang berhak atas nota</label>
+        <input id="fOwner" name="owner" list="ownerList" autocomplete="off" placeholder="Nama pemilik / yang mengajukan nota">
+        <datalist id="ownerList"></datalist>
+      </div>
+      <div class="field plate-field">
         <label for="fPlate">Plat nomor</label>
         <input id="fPlate" name="plate" list="plateList" autocomplete="off" placeholder="B 1234 XYZ" style="text-transform:uppercase">
         <datalist id="plateList"></datalist>
@@ -379,7 +408,9 @@
   const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const monthName = ym => { const [y, m] = ym.split('-'); return `${MONTHS[+m-1]} ${y}`; };
   const dayLabel = ds => new Date(ds + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const typeLabel = t => t === 'bensin' ? 'Bensin' : 'Parkir';
+  const TYPES = ['parkir', 'bensin', 'support'];
+  const typeLabel = t => ({ bensin: 'Bensin', support: 'Support' }[t] || 'Parkir');
+  const defaultTitle = n => n.type === 'bensin' ? 'Isi bensin' : n.type === 'support' ? (n.supportType || 'Support') : 'Parkir';
   const errMsg = e => (e && e.message) || String(e);
 
   function toast(msg, ms = 2600) {
@@ -529,13 +560,16 @@
   function buildSuggestions() {
     const uniq = key => [...new Set(notes.map(n => n[key]).filter(Boolean))].slice(0, 30);
     $('#placeList').innerHTML = uniq('place').map(v => `<option value="${esc(v)}">`).join('');
+    $('#ownerList').innerHTML = uniq('owner').map(v => `<option value="${esc(v)}">`).join('');
+    $('#sTypeList').innerHTML = uniq('supportType').map(v => `<option value="${esc(v)}">`).join('');
+    $('#recipientList').innerHTML = uniq('recipient').map(v => `<option value="${esc(v)}">`).join('');
     $('#plateList').innerHTML = uniq('plate').map(v => `<option value="${esc(v)}">`).join('');
   }
 
   const inMonth = n => filter.month === 'all' || n.date.startsWith(filter.month);
   function matchQ(n) {
     const q = filter.q.trim().toLowerCase();
-    return !q || [n.place, n.plate, n.note, n.fuelType, n.payment].some(v => v && String(v).toLowerCase().includes(q));
+    return !q || [n.place, n.plate, n.note, n.fuelType, n.payment, n.owner, n.supportType, n.recipient].some(v => v && String(v).toLowerCase().includes(q));
   }
   const filtered = () => notes.filter(n => (filter.type === 'all' || n.type === filter.type) && inMonth(n) && matchQ(n));
   const sum = a => a.reduce((s, n) => s + (n.amount || 0), 0);
@@ -546,17 +580,18 @@
 
     // Summary follows month + search, and always shows both types side by side.
     const base = notes.filter(n => inMonth(n) && matchQ(n));
-    const p = base.filter(n => n.type === 'parkir'), b = base.filter(n => n.type === 'bensin');
+    const p = base.filter(n => n.type === 'parkir'), b = base.filter(n => n.type === 'bensin'), u = base.filter(n => n.type === 'support');
     const liters = b.reduce((s, n) => s + (n.liters || 0), 0);
     $('#sumLabel').textContent = 'Total ' + (filter.month === 'all' ? 'semua waktu' : monthName(filter.month));
-    $('#sumTotal').textContent = rp(filter.type === 'all' ? sum(p) + sum(b) : sum(filter.type === 'parkir' ? p : b));
+    $('#sumTotal').textContent = rp(filter.type === 'all' ? sum(p) + sum(b) + sum(u) : sum(filter.type === 'parkir' ? p : filter.type === 'bensin' ? b : u));
     $('#sumP').textContent = rp(sum(p)); $('#sumPc').textContent = `${p.length} nota`;
     $('#sumB').textContent = rp(sum(b));
+    $('#sumU').textContent = rp(sum(u)); $('#sumUc').textContent = `${u.length} nota`;
     $('#sumBc').textContent = `${b.length} nota` + (liters ? ` · ${fmtDec(liters)} L` : '');
 
     const list = $('#list');
     if (!items.length) {
-      list.innerHTML = `<div class="empty"><svg><use href="#i-receipt"/></svg><p>${notes.length ? 'Tidak ada nota yang cocok dengan filter.' : 'Belum ada nota. Ketuk <b>Tambah nota</b> lalu foto struk parkir atau bensin Anda.'}</p></div>`;
+      list.innerHTML = `<div class="empty"><svg><use href="#i-receipt"/></svg><p>${notes.length ? 'Tidak ada nota yang cocok dengan filter.' : 'Belum ada nota. Ketuk <b>Tambah nota</b> lalu foto struk parkir, bensin, atau support Anda.'}</p></div>`;
       return;
     }
     const groups = new Map();
@@ -578,10 +613,10 @@
     let src = '';
     if (n.photo instanceof Blob) { src = URL.createObjectURL(n.photo); thumbURLs.push(src); }
     else if (n.thumb) src = n.thumb;
-    const icon = store.hasPhoto(n) ? 'i-image' : n.type === 'bensin' ? 'i-fuel' : 'i-p';
+    const icon = store.hasPhoto(n) ? 'i-image' : n.type === 'bensin' ? 'i-fuel' : n.type === 'support' ? 'i-gift' : 'i-p';
     const thumb = src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy">` : `<div class="thumb"><svg><use href="#${icon}"/></svg></div>`;
-    const title = n.place || (n.type === 'bensin' ? 'Isi bensin' : 'Parkir');
-    const meta = [n.time, n.type === 'bensin' && n.fuelType, n.type === 'bensin' && n.liters ? fmtDec(n.liters) + ' L' : '', n.plate, n.note].filter(Boolean).join(' · ');
+    const title = n.type === 'support' ? (n.recipient ? `${n.supportType || 'Support'} → ${n.recipient}` : defaultTitle(n)) : (n.place || defaultTitle(n));
+    const meta = [n.time, n.type === 'bensin' && n.fuelType, n.type === 'bensin' && n.liters ? fmtDec(n.liters) + ' L' : '', n.type === 'support' && n.place, n.owner && 'a.n. ' + n.owner, n.plate, n.note].filter(Boolean).join(' · ');
     el.innerHTML = `${thumb}<div class="min-w"><div class="title"><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(title)}</div><div class="meta">${esc(meta) || '&nbsp;'}</div></div><div class="amt">${rp(n.amount)}</div>`;
     el.addEventListener('click', () => openDetail(n.id));
     return el;
@@ -602,8 +637,8 @@
   function setType(t) {
     form.dataset.type = t;
     form.querySelector(`input[name="type"][value="${t}"]`).checked = true;
-    $('#placeLabel').textContent = t === 'bensin' ? 'SPBU / lokasi' : 'Lokasi parkir';
-    $('#fPlace').placeholder = t === 'bensin' ? 'mis. SPBU 31.123.45 Jl. Sudirman' : 'mis. Mall Grand Indonesia';
+    $('#placeLabel').textContent = { bensin: 'SPBU / lokasi', support: 'Lokasi / toko (opsional)' }[t] || 'Lokasi parkir';
+    $('#fPlace').placeholder = { bensin: 'mis. SPBU 31.123.45 Jl. Sudirman', support: 'mis. Toko Sumber Rejeki' }[t] || 'mis. Mall Grand Indonesia';
     updatePPL();
   }
   form.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener('change', () => setType(r.value)));
@@ -669,6 +704,9 @@
     amountIn.value = note?.amount ? note.amount.toLocaleString('id-ID') : '';
     $('#fPlace').value = note?.place || '';
     $('#fFuel').value = note?.fuelType || '';
+    $('#fSType').value = note?.supportType || '';
+    $('#fRecipient').value = note?.recipient || '';
+    $('#fOwner').value = note ? (note.owner || '') : (last?.owner || '');
     $('#fLiters').value = note?.liters != null ? fmtDec(note.liters) : '';
     $('#fOdo').value = note?.odometer ? note.odometer.toLocaleString('id-ID') : '';
     $('#fPlate').value = note ? (note.plate || '') : (last?.plate || '');
@@ -697,9 +735,12 @@
       time: $('#fTime').value,
       amount,
       place: $('#fPlace').value.trim(),
-      plate: $('#fPlate').value.trim().toUpperCase(),
+      plate: type === 'support' ? '' : $('#fPlate').value.trim().toUpperCase(),
       payment: $('#fPay').value,
       note: $('#fNote').value.trim(),
+      owner: $('#fOwner').value.trim(),
+      supportType: type === 'support' ? $('#fSType').value.trim() : '',
+      recipient: type === 'support' ? $('#fRecipient').value.trim() : '',
       fuelType: type === 'bensin' ? $('#fFuel').value.trim() : '',
       liters: type === 'bensin' ? parseDec($('#fLiters').value) : null,
       odometer: type === 'bensin' ? (+digits($('#fOdo').value) || null) : null,
@@ -735,6 +776,9 @@
     const src = detailURL || n.thumb || '';
     const rows = [
       ['Tanggal', dayLabel(n.date) + (n.time ? `, ${n.time}` : '')],
+      ['Yang berhak', n.owner],
+      n.type === 'support' && ['Jenis support', n.supportType],
+      n.type === 'support' && ['Tujuan / penerima', n.recipient],
       [n.type === 'bensin' ? 'SPBU / lokasi' : 'Lokasi', n.place],
       n.type === 'bensin' && ['Jenis BBM', n.fuelType],
       n.type === 'bensin' && n.liters && ['Volume', `${fmtDec(n.liters)} L (≈ ${rp(n.amount / n.liters)}/L)`],
@@ -747,7 +791,7 @@
       : `<div class="detail-wrap">${src ? `<img class="detail-photo" id="detailImg" src="${esc(src)}" alt="Foto nota" data-zoom>` : '<div class="no-photo" id="detailImg">Memuat foto…</div>'}
          ${detailURL ? '' : '<p class="hint" id="detailHint">Memuat foto asli…</p>'}</div>`;
     $('#detail').innerHTML = `
-      <div class="sheet-head"><h2><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(n.place || (n.type === 'bensin' ? 'Isi bensin' : 'Parkir'))}</h2>
+      <div class="sheet-head"><h2><span class="tag ${n.type}">${typeLabel(n.type)}</span>${esc(n.place || defaultTitle(n))}</h2>
         <button type="button" class="icon-btn" data-close aria-label="Tutup"><svg><use href="#i-close"/></svg></button></div>
       ${photoHtml}
       <dl class="kv"><dt>Nominal</dt><dd class="big">${rp(n.amount)}</dd>
@@ -826,15 +870,15 @@
   $('#csvBtn').addEventListener('click', () => {
     const items = filtered().slice().reverse();
     if (!items.length) return toast('Tidak ada nota untuk diekspor');
-    const cols = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Lokasi/SPBU', 'Jenis BBM', 'Liter', 'Harga/Liter', 'Odometer', 'Plat', 'Pembayaran', 'Catatan', 'Foto'];
+    const cols = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Yang berhak', 'Jenis support', 'Tujuan/Penerima', 'Lokasi/SPBU', 'Jenis BBM', 'Liter', 'Harga/Liter', 'Odometer', 'Plat', 'Pembayaran', 'Catatan', 'Foto'];
     const cell = v => { const s = String(v ?? ''); return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const rows = items.map(n => [n.date, n.time, typeLabel(n.type), n.amount, n.place, n.fuelType, n.liters ?? '',
+    const rows = items.map(n => [n.date, n.time, typeLabel(n.type), n.amount, n.owner, n.supportType, n.recipient, n.place, n.fuelType, n.liters ?? '',
       n.liters ? Math.round(n.amount / n.liters) : '', n.odometer ?? '', n.plate, n.payment, n.note,
       n.photoUrl || (store.hasPhoto(n) ? 'Ya' : 'Tidak')]);
     rows.push([], ['', '', 'TOTAL', sum(items)]);
     const csv = '﻿' + [cols, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
     const tag = filter.month === 'all' ? 'semua' : filter.month;
-    download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `nota-${filter.type === 'all' ? 'parkir-bensin' : filter.type}-${tag}.csv`);
+    download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `nota-${filter.type === 'all' ? 'semua' : filter.type}-${tag}.csv`);
   });
 
   $('#backupBtn').addEventListener('click', async () => {
@@ -863,7 +907,7 @@
       if (data.app !== 'arsip-nota' || !Array.isArray(data.notes)) throw new Error('Bukan file cadangan Arsip Nota');
       $('#menuDlg').close();
       const todo = data.notes.filter(raw => {
-        if (!raw || !raw.id || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date) || !['parkir', 'bensin'].includes(raw.type)) return false;
+        if (!raw || !raw.id || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date) || !TYPES.includes(raw.type)) return false;
         const ex = notes.find(n => n.id === raw.id);
         return !ex || (ex.updatedAt || 0) < (raw.updatedAt || 0);
       });
@@ -887,7 +931,7 @@
   });
 
   // ---------- Start ----------
-  $('#modeLabel').textContent = IS_GAS ? 'Tersinkron ke Google Sheet & Google Drive' : 'Parkir & bensin, tersimpan di perangkat ini';
+  $('#modeLabel').textContent = IS_GAS ? 'Tersinkron ke Google Sheet & Google Drive' : 'Parkir, bensin & support, tersimpan di perangkat ini';
   if (!IS_GAS) navigator.storage?.persist?.().catch(() => {});
   load();
 })();

@@ -1,13 +1,14 @@
-# Arsip Nota — versi Google Sheet (Apps Script)
+# Arsip Nota Kendaraan dan Support — versi Google Sheet (Apps Script)
 
 `nota.html` di root repo adalah aplikasinya. Jika dibuka langsung di browser, data tersimpan di perangkat.
 Jika disajikan oleh Apps Script, aplikasi otomatis beralih ke mode **Google Sheet**:
 
-- Setiap nota menjadi satu baris di sheet **Nota** (tanggal, jam, jenis, nominal, lokasi/SPBU, BBM, liter,
-  harga/liter, odometer, plat, pembayaran, catatan, tautan foto, dibuat/diubah).
+- Setiap nota menjadi satu baris di sheet **Nota** (tanggal, jam, jenis Parkir/Bensin/Support, nominal, yang berhak,
+  jenis support, tujuan/penerima, lokasi/SPBU, BBM, liter, harga/liter, odometer, plat, pembayaran, catatan,
+  tautan foto, dibuat/diubah).
 - Foto nota disimpan di Google Drive, folder **Arsip Nota - Foto/2026-11/…**, bersifat privat (tidak dibagikan).
   Kolom **Foto** berisi tautan *Lihat foto* ke file tersebut.
-- Sheet **Rekap** berisi total per bulan, dipisah Parkir dan Bensin.
+- Sheet **Rekap** berisi total per bulan, dipisah Bensin, Parkir, dan Support.
 - Baris yang Anda ketik manual di sheet juga muncul di aplikasi (ID dibuat otomatis).
 
 ## File
@@ -75,3 +76,10 @@ Versi: Versi baru → Terapkan**. URL `/exec` tetap sama.
   yang sama. Buka spreadsheet di jendela Incognito/Private dan login hanya dengan satu akun, lalu jalankan lagi.
   Bisa juga gangguan sementara: tunggu beberapa menit dan coba lagi.
 - Jalankan fungsi **`cekKoneksi`** untuk menguji izin Spreadsheet dan Drive saja, tanpa membuat apa pun.
+
+## Memperbarui dari versi sebelumnya
+
+Ganti isi `Code.gs` dan file HTML `nota`, lalu terapkan versi baru (lihat *Memperbarui kode*).
+Kolom baru **Yang Berhak**, **Jenis Support**, dan **Tujuan/Penerima** otomatis ditambahkan di ujung kanan
+sheet **Nota** saat nota pertama dimuat atau disimpan; data lama tidak berubah. Nota lama tetap tampil,
+dengan kolom *Yang Berhak* kosong sampai Anda mengisinya (bisa langsung diketik di sheet).
